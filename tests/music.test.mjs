@@ -230,5 +230,39 @@ eq(tab.events.map((e) => (e.rest ? 'r' : e.mute ? 'x' : e.notes.map((n) => n.str
 eq(tab.length, 3.25, 'tab length');
 eq(M.riffShift('E', 'G', 0), 3, 'riff shift up'); eq(M.riffShift('A', 'E', 5), -5, 'riff shift down'); eq(M.riffShift('A', 'D', 0), 5, 'riff shift stays on neck');
 
+
+// ---- scales over chords
+const prog = (p) => M.parseProg(p).chords;
+eq(M.scaleFit('A', prog('1⁷ 4⁷ 5⁷'), 'minpent').level, 'bluesy', 'minor pentatonic over a blues is bluesy');
+eq(M.scaleFit('A', prog('1⁷ 4⁷ 5⁷'), 'majpent').level, 'some', 'major pentatonic rubs on the 4 in a blues');
+eq(M.scaleFit('A', prog('1⁷ 4⁷ 5⁷'), 'majpent').bad.map((c) => M.chordName('A', c)), ['D7'], 'the rub is on D7');
+eq(M.scaleFit('A', prog('1 ♭7 4'), 'mixolydian').level, 'fits', 'Mixolydian fits 1–♭7–4');
+eq(M.scaleFit('A', prog('1m ♭7 ♭6'), 'minor').level, 'fits', 'natural minor fits 1m–♭7–♭6');
+eq(M.scaleFit('A', prog('1m ♭7 ♭6'), 'dorian').level, 'some', 'Dorian rubs on ♭6');
+eq(M.scaleFit('A', prog('1m7 4⁷'), 'dorian').level, 'fits', 'Dorian fits 1m7–4⁷');
+eq(M.scaleFit('A', prog('1 ♭7 4'), 'phrygian').level, 'no', 'Phrygian does not fit a major rock loop');
+eq(M.scaleFit('C', prog('2m7 5⁷ 1maj7'), 'major').level, 'fits', 'major fits ii–V–I');
+eq(M.scaleFit('A', prog('2m7b5 5⁷ 1m7'), 'harmminor').bad.map((c) => M.chordName('A', c)), ['Am7'], 'harmonic minor rubs on the 1m7');
+const role = (key, chord, note) => M.noteRole(M.parseNote(note).pc, M.chordTones(key, M.parseChord(chord))).role;
+eq(role('A', '1⁷', 'C'), 'blue', 'C over A7 is the blue note');
+eq(role('A', '1⁷', 'D'), 'clash', 'D over A7 rubs');
+eq(role('A', '1⁷', 'G'), 'chord', 'G is in A7');
+eq(role('A', '1⁷', 'B'), 'free', 'B over A7 is fine');
+eq(role('A', '1m7', 'F♯'), 'free', 'the Dorian 6th over Am7 is fine');
+eq(role('A', '1m7', 'F'), 'clash', 'F over Am7 rubs');
+eq(role('A', '1maj7', 'G'), 'clash', 'G over Amaj7 rubs');
+eq(role('A', '1⁵', 'C'), 'free', 'C over a power chord is fine');
+eq(role('A', '1⁵', 'B♭'), 'clash', 'B♭ over A5 rubs');
+// chord scales and positions
+eq(M.chordScale('A', M.parseChord('4⁷')), { key: 'D', scale: 'majpent' }, 'D7 gets D major pentatonic');
+eq(M.chordScale('A', M.parseChord('1m7')), { key: 'A', scale: 'minpent' }, 'Am7 gets A minor pentatonic');
+eq(M.chordScale('A', M.parseChord('2m7b5')).scale, 'arp_m7b5', 'm7♭5 gets its arpeggio');
+for (const key of M.KEYS) for (const sc of ['minpent', 'majpent', 'blues', 'minor', 'major', 'dorian', 'mixolydian', 'harmminor']) {
+  const areas = M.scaleAreas(key, sc);
+  ok(areas.length >= 4 && areas[areas.length - 1].neck, `${key} ${sc}: areas`);
+  for (let i = 1; i < areas.length - 1; i++) ok(areas[i].lo >= areas[i - 1].lo, `${key} ${sc}: areas go up the neck`);
+  for (const a of areas) { const p = M.areaPosition(key, sc, a); ok(p.notes.length > 0 && p.hi <= 19, `${key} ${sc} ${a.label}: position`); }
+  for (const c of [3, 7, 12]) { const p = M.positionNear(key, sc, c); ok(Math.abs((p.lo + p.hi) / 2 - c) <= 4, `${key} ${sc} near ${c}: got ${p.lo}-${p.hi}`); }
+}
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) { console.log(failures.slice(0, 40).join('\n')); process.exit(1); }

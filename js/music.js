@@ -679,6 +679,20 @@ export const SCALES = {
   arp_7: { name: 'Dominant 7 arpeggio', iv: [0, 4, 7, 10], lab: ['1', '3', '5', '♭7'], nps: 0, arp: true },
   arp_m7: { name: 'Minor 7 arpeggio', iv: [0, 3, 7, 10], lab: ['1', '♭3', '5', '♭7'], nps: 0, arp: true },
   arp_maj7: { name: 'Major 7 arpeggio', iv: [0, 4, 7, 11], lab: ['1', '3', '5', '7'], nps: 0, arp: true },
+  arp_m7b5: { name: 'Half-diminished arpeggio', iv: [0, 3, 6, 10], lab: ['1', '♭3', '♭5', '♭7'], nps: 0, arp: true },
+  arp_dim: { name: 'Diminished arpeggio', iv: [0, 3, 6], lab: ['1', '♭3', '♭5'], nps: 0, arp: true },
+};
+// What each scale sounds like, in a few words.
+export const SCALE_SOUND = {
+  minpent: 'Gritty and bluesy: the rock and blues go-to.',
+  blues: 'Minor pentatonic plus the ♭5 passing note: extra grit.',
+  majpent: 'Bright and sweet: country, Southern rock, soul.',
+  minor: 'Dark and singing: minor rock and ballads.',
+  major: 'Bright and complete: pop, soul and jazz in major keys.',
+  dorian: 'Minor with a hopeful 6th: funk, Santana, jazz vamps.',
+  mixolydian: 'Major with a bluesy ♭7: rock, funk and jam bands.',
+  phrygian: 'Dark and Spanish, from the ♭2: metal.',
+  harmminor: 'Dramatic, from the raised 7th: great over the 5 chord in minor.',
 };
 const LAB_STEP = { '1': [0, 0], '♭2': [1, 1], '2': [1, 2], '♭3': [2, 3], '3': [2, 4], '4': [3, 5], '♯4': [3, 6], '♭5': [4, 6], '5': [4, 7], '♭6': [5, 8], '6': [5, 9], '♭7': [6, 10], '7': [6, 11] };
 // Spell a scale degree from a tonic: spellLabel('A', '♭3') -> 'C'
@@ -829,4 +843,136 @@ export function diagonalRun(keyName, scaleId, boxes = [1, 2, 3]) {
   });
   const up = notes.filter((n, i) => !notes.slice(0, i).some((m) => m.string === n.string && m.fret === n.fret)).sort((a, b) => a.midi - b.midi);
   return up;
+}
+
+// =====================================================================
+// How scales sit over chords
+// =====================================================================
+// The pitch classes of a scale, leaving out passing notes like the blues ♭5.
+export function scalePcs(keyName, scaleId) {
+  const sc = SCALES[scaleId];
+  const t = keyOf(keyName).tonic.pc;
+  return new Set(sc.iv.map((i) => mod(t + i)));
+}
+// Every ordinary 7-note scale (the modes of major and of harmonic minor) in all 12 keys, as bit masks.
+const PARENTS = (() => {
+  const out = [];
+  for (const iv of [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 11]]) {
+    for (let t = 0; t < 12; t++) { let m = 0; for (const x of iv) m |= 1 << mod(x + t); out.push(m); }
+  }
+  return out;
+})();
+const maskOf = (pcs) => { let m = 0; for (const p of pcs) m |= 1 << mod(p); return m; };
+// Notes that fit inside one ordinary scale don't fight each other.
+export function fitsTogether(pcs) { const m = maskOf(pcs); return PARENTS.some((p) => (m & p) === m); }
+
+// What a note does over a chord:
+//   chord: one of the chord's own notes (label says which: R, 3, 5, ♭7, 9...)
+//   blue:  the ♭3 against a major 3rd. It rubs, and bending it up to the 3rd is the blues sound.
+//   clash: rubs against the chord (a half step above one of its notes, or the flat version of its 5th or 7th).
+//          Fine to pass through; it sounds wrong when you land and hold it.
+//   free:  fine to play and hold.
+const FLAT_BELOW = new Set(['5', '7', '4']);
+export function noteRole(pc, tones) {
+  const p = mod(pc);
+  const t = tones.find((x) => x.pc === p);
+  if (t) return { role: 'chord', label: t.label };
+  const third = tones.find((x) => x.label === '3');
+  if (third && mod(third.pc - 1) === p) return { role: 'blue' };
+  if (tones.some((x) => mod(x.pc + 1) === p)) return { role: 'clash' };
+  if (tones.some((x) => FLAT_BELOW.has(x.label) && mod(x.pc - 1) === p)) return { role: 'clash' };
+  return { role: 'free' };
+}
+
+// How well a scale fits a set of chords.
+//   fits:   it sits inside every chord
+//   bluesy: the only rub is the blue ♭3 against major chords (the blues and rock sound)
+//   some:   it rubs on some chords (listed in bad)
+//   no:     it rubs on every chord
+// Only the blues-family scales get the blue-note pass: that rub is their sound, not other scales'.
+const BLUE_OK = new Set(['minpent', 'blues', 'dorian', 'minor']);
+export function scaleFit(keyName, chords, scaleId) {
+  const sp = [...scalePcs(keyName, scaleId)];
+  const seen = new Set();
+  const uniq = chords.filter((c) => { const k = numberText(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  const bad = [], blue = [];
+  for (const c of uniq) {
+    const tones = chordTones(keyName, c);
+    const cp = tones.map((t) => t.pc);
+    if (fitsTogether([...sp, ...cp])) continue;
+    const third = BLUE_OK.has(scaleId) && tones.find((t) => t.label === '3');
+    if (third) {
+      const without = sp.filter((p) => p !== mod(third.pc - 1));
+      if (without.length < sp.length && fitsTogether([...without, ...cp])) { blue.push(c); continue; }
+    }
+    bad.push(c);
+  }
+  const level = bad.length === 0 ? (blue.length ? 'bluesy' : 'fits') : bad.length < uniq.length ? 'some' : 'no';
+  return { level, bad, blue };
+}
+const FIT_RANK = { fits: 0, bluesy: 1, some: 2, no: 3 };
+// The scales worth offering over some chords, best fits first.
+export function scaleChoices(keyName, chords, ids) {
+  return ids.map((id, i) => ({ id, i, ...scaleFit(keyName, chords, id) }))
+    .sort((a, b) => FIT_RANK[a.level] - FIT_RANK[b.level] || a.i - b.i);
+}
+
+// For playing "over the changes": each chord's own scale, rooted on the chord.
+export function chordScale(keyName, c) {
+  const root = chordRoot(keyName, c).name;
+  const q = c.quality;
+  if (['min', 'm7', 'm9', '5', '7#9', 'sus4'].includes(q)) return { key: root, scale: 'minpent' };
+  if (q === 'm7b5') return { key: root, scale: 'arp_m7b5' };
+  if (q === 'dim') return { key: root, scale: 'arp_dim' };
+  return { key: root, scale: 'majpent' };
+}
+
+// Every box of a scale up the neck (both octaves where they fit), low to high, then the whole neck.
+export function scaleAreas(keyName, scaleId) {
+  const sc = SCALES[scaleId];
+  const out = [];
+  if (sc.nps) {
+    const seen = new Set();
+    for (let b = 1; b <= sc.iv.length; b++) {
+      for (const minFret of [0, 12]) {
+        const p = scaleBox(keyName, scaleId, b, { minFret });
+        if (!p || p.hi > 19 || seen.has(p.lo + ':' + b)) continue;
+        seen.add(p.lo + ':' + b);
+        out.push({ box: b, minFret, lo: p.lo, hi: p.hi, label: `Box ${b}` });
+      }
+    }
+    out.sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+  } else {
+    for (const lo of [0, 3, 5, 7, 9, 12]) out.push({ window: [lo, lo + 4], lo, hi: lo + 4, label: `Frets ${lo}–${lo + 4}` });
+  }
+  out.push({ neck: true, lo: 0, hi: 17, label: 'Whole neck' });
+  return out;
+}
+export function areaPosition(keyName, scaleId, area) {
+  if (area.neck) return scaleOnNeck(keyName, scaleId, 0, 17);
+  if (area.window) return scaleWindow(keyName, scaleId, area.window[0], area.window[1]);
+  return scaleBox(keyName, scaleId, area.box, { minFret: area.minFret || 0 });
+}
+// The box of a scale nearest a spot on the neck (used when the scale follows each chord).
+export function positionNear(keyName, scaleId, center, width = 4) {
+  const sc = SCALES[scaleId];
+  if (!sc.nps) {
+    const lo = Math.max(0, Math.round(center - width / 2));
+    return scaleWindow(keyName, scaleId, lo, lo + width);
+  }
+  let best = null;
+  for (let b = 1; b <= sc.iv.length; b++) {
+    for (const minFret of [0, 12]) {
+      const p = scaleBox(keyName, scaleId, b, { minFret });
+      if (!p || p.hi > 19) continue;
+      const d = Math.abs((p.lo + p.hi) / 2 - center);
+      if (!best || d < best.d) best = { p, d };
+    }
+  }
+  return best.p;
+}
+// A scale's name for the middle of a sentence. The modes keep their capital letter.
+export function scaleWord(id) {
+  const n = SCALES[id] ? SCALES[id].name : id;
+  return /^(Dorian|Mixolydian|Phrygian)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
 }

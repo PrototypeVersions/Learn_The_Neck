@@ -9,6 +9,7 @@ export const DEFAULTS = () => ({
     theme: 'auto', voice: 'voice', voiceName: '',
     vol: { voice: 85, chime: 55, band: 60, click: 55, guitar: 70 },
     labels: 'degree', lefty: false, autoNext: true, wake: true, countIn: true,
+    styles: { rock: true, blues: true, jazz: true, funk: true, soul: true, metal: false },
   },
   sessions: {}, // code -> { plays, last, status: 'done' | 'again', note }
   checks: {}, // fret -> time ticked
@@ -31,6 +32,7 @@ function merge(base, saved) {
   const out = { ...base, ...saved };
   out.settings = { ...base.settings, ...(saved.settings || {}) };
   out.settings.vol = { ...base.settings.vol, ...((saved.settings || {}).vol || {}) };
+  out.settings.styles = { ...base.settings.styles, ...((saved.settings || {}).styles || {}) };
   out.next = { ...base.next, ...(saved.next || {}) };
   for (const k of ['sessions', 'checks', 'tools', 'days']) out[k] = { ...(saved[k] || {}) };
   for (const k of ['log', 'charts', 'phrases']) out[k] = Array.isArray(saved[k]) ? saved[k] : [];

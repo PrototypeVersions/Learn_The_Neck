@@ -22,13 +22,13 @@ function spokenChord(key, c) {
   const q = QSAY[c.quality];
   return `${root}${q && q !== 'major' && q !== 'five' ? ' ' + q : q === 'five' ? ' five' : ''}`;
 }
-function voice(key, c, step, zone, tonic = null) {
+export function voice(key, c, step, zone, tonic = null) {
   return M.placeChord(key, c, {
     family: step.family || 'barre', zone: zone ?? step.zone ?? 5, home: step.home || 'auto',
     anchor: step.anchor ?? null, tonic, anchorTonic: step.anchorTonic !== false,
   });
 }
-function window5(lo, hi, min = 5) {
+export function window5(lo, hi, min = 5) {
   let from = Math.max(0, lo - 1), to = Math.max(hi + 1, from + min);
   if (to > 22) { to = 22; from = Math.max(0, to - min); }
   return { from, to };
@@ -702,7 +702,7 @@ export class MapEngine extends Engine {
     const sc = M.SCALES[this.scale];
     const where = this.step.diagonal ? `climbing through boxes ${this.step.diagonal.join(', ')}` : this.step.neck ? 'across the whole neck' : this.step.window ? `frets ${this.step.window[0]}–${this.step.window[1]}` : this.step.boxes ? `boxes ${this.step.boxes.join(' and ')}` : `box ${this.pos.box}`;
     this.el.innerHTML = `<div class="eng map">
-      <p class="keyline"><b>${acc(keyName(this.key))} ${esc(sc.name.toLowerCase())}</b>, ${esc(where)}, frets ${this.pos.lo}–${this.pos.hi}.</p>
+      <p class="keyline"><b>${acc(keyName(this.key))} ${esc(M.scaleWord(this.scale))}</b>, ${esc(where)}, frets ${this.pos.lo}–${this.pos.hi}.</p>
       <div class="neck-wrap"><div class="map-neck"></div></div>
       <p class="map-now muted">The red dots are the root, ${acc(M.spellLabel(keyName(this.key), '1'))}. Press Play to hear the shape up and down, one note per click.</p>
       <div class="eng-tools">${playBtn()}${tempoCtl()}
@@ -948,7 +948,7 @@ export class WriteEngine extends Engine {
       this.key = this.step.key || 'A'; this.scale = this.step.scale || 'minpent';
       this.pos = M.positionFor({ key: this.key, scale: this.scale, box: this.step.box || 1 });
       this.el.innerHTML = `<div class="eng write phrase-write">
-        <p class="keyline"><b>${acc(keyName(this.key))} ${esc(M.SCALES[this.scale].name.toLowerCase())}</b>, box ${this.pos.box}.</p>
+        <p class="keyline"><b>${acc(keyName(this.key))} ${esc(M.scaleWord(this.scale))}</b>, box ${this.pos.box}.</p>
         <div class="neck-wrap"><div class="pw-neck"></div></div>
         <label class="field"><span>Your phrase, as degrees</span><input class="pw-in" placeholder="♭3 4 5 ♭7 1′" autocomplete="off"></label>
         <p class="note muted">Use the numbers on the dots. Add ′ (or ') for the higher octave and , for the lower one: 1′ is the next root up. Rhythm: 5:2 holds a note for 2 beats.</p>
@@ -994,19 +994,40 @@ export class WriteEngine extends Engine {
 }
 
 // ---------------------------------------------------------------- free play, with an optional band
+// Styles the player has switched on (Settings). Metal is off unless they turn it on.
+export function stylesOn(state) {
+  const st = (state && state.settings && state.settings.styles) || {};
+  return (g) => (g in st ? !!st[g] : g !== 'metal');
+}
+export function songTitle(s) { return `${s.title}${s.artist ? ` (${s.artist})` : ''}`; }
 export function loopOptions(state, genre) {
+  const on = stylesOn(state);
+  const want = (g) => on(g) && (!genre || genre === 'any' || g === genre);
   const charts = (state.charts || []).map((c) => `<option value="c:${c.id}">${esc(c.title)}</option>`).join('');
-  const loops = LOOPS.filter((l) => !genre || l.genre === genre || genre === 'any');
-  return `<optgroup label="Backing loops">${loops.map((l) => `<option value="l:${l.id}">${esc(l.title)}</option>`).join('')}</optgroup>
-    <optgroup label="Song chords">${SONGS.map((s) => `<option value="s:${s.id}">${esc(s.title)}</option>`).join('')}</optgroup>
+  const loops = LOOPS.filter((l) => want(l.genre));
+  const songs = SONGS.filter((x) => want(x.genre)).sort((a, b) => a.title.localeCompare(b.title));
+  return `${loops.length ? `<optgroup label="Backing loops">${loops.map((l) => `<option value="l:${l.id}">${esc(l.title)}</option>`).join('')}</optgroup>` : ''}
+    ${songs.length ? `<optgroup label="Songs">${songs.map((x) => `<option value="s:${x.id}">${esc(songTitle(x))}</option>`).join('')}</optgroup>` : ''}
     ${charts ? `<optgroup label="Your charts">${charts}</optgroup>` : ''}`;
 }
 export function loopStep(value, state) {
-  const [kind, id] = value.split(':');
-  if (kind === 'c') { const c = (state.charts || []).find((x) => x.id === id); if (c) return { step: { source: 'chart', family: c.family }, chart: c }; }
-  if (kind === 's') { const s = SONGS.find((x) => x.id === id); return { step: { prog: s.prog, name: s.title, key: s.key, bpm: s.bpm, groove: s.groove, family: 'triadTop', zone: 5 } }; }
+  const [kind, id] = String(value || '').split(':');
+  if (kind === 'c') {
+    const c = (state.charts || []).find((x) => x.id === id);
+    if (c) {
+      const sections = (c.sections || []).filter((x) => (x.prog || '').trim());
+      return { step: { source: 'chart', family: c.family, name: c.title, sections, key: c.key, minor: !!c.minor, bpm: c.bpm, groove: c.groove, dom: !!c.dom, genre: 'rock' }, chart: c };
+    }
+  }
+  if (kind === 's') {
+    const s = SONGS.find((x) => x.id === id);
+    if (s) {
+      const sections = s.parts || [{ name: null, prog: s.prog }];
+      return { step: { song: s.id, prog: sections.map((x) => x.prog).join(' | '), sections, name: songTitle(s), key: s.key, minor: !!s.minor, bpm: s.bpm, groove: s.groove, family: s.family || 'triadTop', scale: s.scale, zone: s.zone ?? 5, genre: s.genre, follow: !!s.follow } };
+    }
+  }
   const l = LOOPS.find((x) => x.id === id) || LOOPS[0];
-  return { step: { loop: l.id, prog: l.prog, name: l.title, key: l.key, bpm: l.bpm, groove: l.groove, family: l.family, scale: l.scale, scaleKey: l.scaleKey, zone: 5 } };
+  return { step: { loop: l.id, prog: l.prog, sections: [{ name: null, prog: l.prog }], name: l.title, key: l.key, minor: !!l.minor, bpm: l.bpm, groove: l.groove, family: l.family, scale: l.scale, zone: l.zone ?? 5, genre: l.genre } };
 }
 
 export class FreeEngine extends Engine {

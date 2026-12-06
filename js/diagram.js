@@ -145,7 +145,8 @@ export function scaleSVG(pos, opts = {}) {
 }
 
 // Horizontal neck: high E on top, like tab. notes: [{string, fret, label, cls, ring, faded}]
-// cls can include 'small' (a quiet scale dot), 'outside' (dashed: a chord note outside the scale), 'extra'.
+// cls can include 'small' (a quiet scale dot), 'outside' (dashed: a chord note outside the scale), 'extra',
+// 'ghost' (an outline: the next chord's shape). bend: true adds a small arrow (a blue note to bend up).
 export function neckSVG(opts = {}) {
   const from = opts.from ?? 0, to = opts.to ?? 15;
   const ml = 34, mt = 22, sy = 26, H = mt + 5 * sy + 40;
@@ -185,6 +186,8 @@ export function neckSVG(opts = {}) {
     if (nt.label && !small) out += `<text x="${x}" y="${y + 4}" text-anchor="middle">${labelSpans(nt.label)}</text>`;
     out += '</g>';
     if (nt.ring) out += `<circle class="ring" cx="${x}" cy="${y}" r="14.5"/>`;
+    // A blue note: a small arrow up and toward the next fret says "bend me up".
+    if (nt.bend) { const ax = x + (L ? -9 : 9), ay = y - 18; out += `<path class="bend-mark" d="M${ax} ${ay} L${ax + 4.5} ${ay + 7} L${ax - 4.5} ${ay + 7} Z"/>`; }
   }
   out += '</svg>';
   return out;

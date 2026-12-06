@@ -185,6 +185,23 @@ function drums(style, t, info) {
     if (b === 0) kick(t, 0.85);
     if (b === 2) rim(t, 0.9);
     hat(t, 0.45);
+  } else if (style === 'latin') {
+    // Cha-cha feel: shaker 8ths, timbale rim on 4 and the "and" of 2, kick on 1 and 3.
+    shaker(t, 0.75); shaker(t + spb / 2, 0.45);
+    if (b === 0 || b === 2) kick(t, b === 0 ? 0.8 : 0.6);
+    if (b === 3) rim(t, 0.9);
+    if (b === 1) rim(t + spb / 2, 0.7);
+    if (b === 3) rim(t + spb / 2, 0.45);
+  } else if (style === 'bossa') {
+    // Bossa nova: soft 8ths, kick on 1 and 3 with pickups, and a two-bar rim-click clave.
+    hat(t, 0.32); hat(t + spb / 2, 0.22);
+    if (b === 0 || b === 2) kick(t, 0.55);
+    if (b === 1 || b === 3) kick(t + spb / 2, 0.3);
+    const A = info.barIndex % 2 === 0;
+    if (A && (b === 0 || b === 3)) rim(t, 0.7);
+    if (A && b === 1) rim(t + spb / 2, 0.7);
+    if (!A && b === 1) rim(t, 0.7);
+    if (!A && b === 2) rim(t + spb / 2, 0.7);
   }
 }
 function bassLine(style, t, info) {
@@ -228,6 +245,15 @@ function bassLine(style, t, info) {
   } else if (style === 'ballad') {
     if (k === 0) bass(root, t, Math.min(info.chordBeats, 4) * spb * 0.92, 0.9);
     else if (k === 2 && info.chordBeats >= 4) bass(root + 7, t, spb * 1.8, 0.65);
+  } else if (style === 'latin') {
+    // Tumbao: the bass lands ahead of the beat, on the "and" of 2 and on 4.
+    const b = info.beatInBar;
+    if (k === 0 && info.chordBeats < 4) bass(root, t, spb * 0.9, 0.85);
+    if (b === 1) bass(root, t + spb / 2, spb * 1.3, 0.95);
+    if (b === 3) bass(root + 7, t, spb * 0.9, 0.8);
+  } else if (style === 'bossa') {
+    if (k % 2 === 0) bass(k % 4 === 0 ? root : root + 7, t, spb * 1.4, 0.8);
+    if (k % 2 === 1) bass(k % 4 === 1 ? root + 7 : root, t + spb / 2, spb * 0.45, 0.55);
   }
 }
 function comp(style, t, info) {
@@ -242,6 +268,8 @@ function comp(style, t, info) {
   else if (style === 'funk') { const pat = { 0: [0, 0.75], 1: [0.5], 2: [0.25, 0.75], 3: [0.5] }[b] || []; pat.forEach((o) => hit(t + o * spb, spb * 0.14, 0.6, o % 0.5 === 0)); }
   else if (style === 'two') { if (b % 2 === 1) hit(t, spb * 0.25, 0.6); }
   else if (style === 'ballad') { if (k === 0) hit(t, spb * 3, 0.55); if (k === 2 && info.chordBeats >= 4) hit(t, spb * 1.5, 0.35, false); }
+  else if (style === 'latin') { if (b === 0) hit(t, spb * 0.4, 0.6); if (b === 1) hit(t + spb / 2, spb * 0.4, 0.55, false); if (b === 2) hit(t + spb / 2, spb * 0.3, 0.45); if (b === 3) hit(t, spb * 0.4, 0.5, false); }
+  else if (style === 'bossa') { const A = info.barIndex % 2 === 0; if (b === 0) hit(t, spb * 0.9, 0.5); if (A && b === 1) hit(t + spb / 2, spb * 0.9, 0.45); if (!A && b === 1) hit(t, spb * 0.9, 0.45); if (b === 2) hit(t + spb / 2, spb * 0.8, 0.4); if (!A && b === 3) hit(t + spb / 2, spb * 0.5, 0.35); }
 }
 function compStrum(notes, t, len, v, down, drv) {
   const list = down ? notes : [...notes].reverse();

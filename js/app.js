@@ -4,7 +4,8 @@ import * as A from './audio.js';
 import * as S from './store.js';
 import { UNITS, SESSIONS, byCode, nextCode, STEP_LABEL } from './curriculum.js';
 import { LOOPS, SONGS, RIFFS, GENRES } from './songs.js';
-import { makeEngine, chartEditor, newChart, JamEngine, MapEngine, RiffEngine, FindEngine, PlayEngine, loopOptions, loopStep } from './engines.js';
+import { makeEngine, chartEditor, newChart, MapEngine, RiffEngine, FindEngine, PlayEngine, loopOptions, loopStep, stylesOn } from './engines.js';
+import { PlaygroundEngine } from './playground.js';
 import { neckSVG } from './diagram.js';
 import { Listener } from './pitch.js';
 import { $, $$, esc, acc, chordCard, toast, ago, download, copyText } from './ui.js';
@@ -97,7 +98,7 @@ function screenHome() {
     <section class="tools" aria-labelledby="tl">
       <h2 id="tl">Tools</h2>
       <ul class="tools-list">
-        <li><a href="#/jam"><b>Jam</b><span>Backing loops with the scale and target notes lit up. Works with your loop pedal.</span></a></li>
+        <li><a href="#/jam"><b>Jam</b><span>Backing loops and 80 well-known songs. Solo, play the chords, or take turns. Works with your loop pedal.</span></a></li>
         <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck, in the shapes you choose.</span></a></li>
         <li><a href="#/neck"><b>Neck map</b><span>Scales and boxes across the whole neck.</span></a></li>
         <li><a href="#/riffs"><b>Riffs and licks</b><span>All ${Object.keys(RIFFS).length} riffs as tab, in any key, at any speed.</span></a></li>
@@ -273,7 +274,7 @@ function screenTools() {
   setNav('tools');
   app.innerHTML = `${head('Tools', 'Everything from the sessions, free to use any time.')}
   <ul class="tools-list">
-    <li><a href="#/jam"><b>Jam</b><span>Backing loops with the scale and target notes lit up. Loop-pedal mode included.</span></a></li>
+    <li><a href="#/jam"><b>Jam</b><span>Backing loops and 80 well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
     <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck: power chords, triads, shells, 9ths and 13ths, drop-2s.</span></a></li>
     <li><a href="#/neck"><b>Neck map</b><span>Pentatonic boxes, modes and arpeggios across the neck, with playback.</span></a></li>
     <li><a href="#/riffs"><b>Riffs and licks</b><span>Tab with playback, in any key, slowed down or sped up.</span></a></li>
@@ -315,44 +316,58 @@ function whereSpec(w) {
 function screenJam() {
   setNav('jam');
   const st = S.get();
-  const t = toolState('jam', { genre: 'any', src: 'l:shuffleA', key: 'A', scale: 'blues', where: 'box1', family: 'shell', high: false });
-  app.innerHTML = `${head('Jam', 'Pick a backing loop, a key and a scale. The neck shows the scale, and the dots for the chord you’re on light up as the band plays. Open “Use my loop pedal” to play over your own loop instead.')}
+  const on = stylesOn(st);
+  const styles = Object.keys(GENRES).filter((g) => g !== 'any' && on(g));
+  const t = toolState('jam', { genre: 'any', src: 'l:shuffleA', key: 'A', scales: {}, fams: {}, mode: 'solo', center: null });
+  if (t.genre !== 'any' && !styles.includes(t.genre)) t.genre = 'any';
+  app.innerHTML = `${head('Jam', 'Pick a backing and a key, then play. Solo, play the chords, or take turns. Change the chord order below the neck.')}
     <div class="controls">
-      ${sel('j-genre', 'Style', [['any', 'All styles'], ['rock', 'Rock'], ['metal', 'Metal'], ['blues', 'Blues'], ['jazz', 'Jazz'], ['funk', 'Funk'], ['soul', 'Soul']], t.genre)}
+      ${sel('j-genre', 'Style', [['any', 'All my styles'], ...styles.map((g) => [g, GENRES[g]])], t.genre)}
       <label class="field"><span>Backing</span><select class="j-src"></select></label>
       ${sel('j-key', 'Key', keyOpts(), t.key)}
-      ${sel('j-scale', 'Scale', scaleOpts(), t.scale)}
-      <label class="field"><span>Where</span><select class="j-where"></select></label>
-      ${sel('j-fam', 'Band chord shapes', famOpts(), t.family)}
-      <label class="chk"><input type="checkbox" class="j-high"${t.high ? ' checked' : ''}> Up an octave</label>
     </div>
     <div class="stage"></div>`;
-  const $g = $('.j-genre'), $src = $('.j-src'), $key = $('.j-key'), $scale = $('.j-scale'), $where = $('.j-where'), $fam = $('.j-fam'), $high = $('.j-high');
-  const fillSrc = () => { $src.innerHTML = loopOptions(st, $g.value === 'any' ? null : $g.value); if ([...$src.options].some((o) => o.value === t.src)) $src.value = t.src; t.src = $src.value; };
-  const fillWhere = () => { $where.innerHTML = whereOpts($scale.value).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join(''); if ([...$where.options].some((o) => o.value === t.where)) $where.value = t.where; else $where.value = $where.options[0].value; t.where = $where.value; };
+  const $g = $('.j-genre'), $src = $('.j-src'), $key = $('.j-key');
+  const fillSrc = () => {
+    $src.innerHTML = loopOptions(st, $g.value);
+    if ([...$src.options].some((o) => o.value === t.src)) $src.value = t.src;
+    t.src = $src.value;
+  };
   const mount = () => {
-    const { step, chart } = loopStep($src.value, st);
-    const jstep = { ...step, type: 'jam', key: $key.value, keys: [$key.value], scale: $scale.value, scaleKey: null, family: $fam.value, ...whereSpec($where.value), minFret: $high.checked ? 10 : 0 };
-    mountTool($('.stage'), JamEngine, jstep, chart ? { chart: { ...chart, key: $key.value } } : {});
+    if (!$src.value) { $('.stage').innerHTML = '<p class="muted">No backings in this style. Turn styles on in Settings.</p>'; return; }
+    const id = $src.value;
+    const { step } = loopStep(id, st);
+    const pstep = {
+      ...step, key: $key.value, mode: t.mode,
+      scale: t.scales[id] || step.scale, family: t.fams[id] || step.family || 'triadTop',
+      area: t.center != null ? { center: t.center } : null,
+    };
+    mountTool($('.stage'), PlaygroundEngine, pstep, {
+      onChange: (e) => { t.scales[id] = e.scale; t.fams[id] = e.family; t.mode = e.mode; t.center = e.area.neck ? null : e.areaCenter(); S.save(); },
+      onView: (v) => { S.get().settings.pg = v; S.save(); },
+    });
     S.save();
   };
-  fillSrc(); fillWhere();
+  fillSrc();
   $g.onchange = () => { t.genre = $g.value; fillSrc(); onSrc(); };
+  // Songs can sit in keys like C♯ (for C♯ minor); give those their own spelling in the menu.
+  const fillKeys = (extra) => {
+    const list = [...M.KEYS];
+    if (extra && !list.includes(extra)) list.splice(list.findIndex((k) => M.keyOf(k).tonic.pc === M.keyOf(extra).tonic.pc), 1, extra);
+    $key.innerHTML = list.map((k) => `<option${k === t.key ? ' selected' : ''}>${k}</option>`).join('');
+    if (![...$key.options].some((o) => o.value === t.key)) $key.value = list.find((k) => M.keyOf(k).tonic.pc === M.keyOf(t.key).tonic.pc) || 'A';
+  };
   const onSrc = () => {
     t.src = $src.value;
-    const { step, chart } = loopStep($src.value, st);
-    if (chart) { $key.value = chart.key; } else if (step.key) $key.value = step.key;
-    if (step.scale) $scale.value = step.scale;
-    if (step.family) $fam.value = step.family;
-    t.key = $key.value; t.scale = $scale.value; t.family = $fam.value;
-    fillWhere(); mount();
+    if (!t.src) { mount(); return; }
+    const { step } = loopStep($src.value, st);
+    if (step.key) { t.key = step.key; fillKeys(step.key); }
+    t.key = $key.value;
+    mount();
   };
+  { const { step } = loopStep($src.value || t.src, st); fillKeys(step.key); }
   $src.onchange = onSrc;
   $key.onchange = () => { t.key = $key.value; mount(); };
-  $scale.onchange = () => { t.scale = $scale.value; fillWhere(); mount(); };
-  $where.onchange = () => { t.where = $where.value; mount(); };
-  $fam.onchange = () => { t.family = $fam.value; mount(); };
-  $high.onchange = () => { t.high = $high.checked; mount(); };
   mount();
 }
 
@@ -415,8 +430,10 @@ function screenNeck() {
 function screenRiffs() {
   setNav('tools');
   const t = toolState('riffs', { id: 'boogie', key: null });
+  const on = stylesOn(S.get());
   const groups = {};
-  for (const [id, r] of Object.entries(RIFFS)) (groups[r.genre] = groups[r.genre] || []).push([id, r]);
+  for (const [id, r] of Object.entries(RIFFS)) if (on(r.genre)) (groups[r.genre] = groups[r.genre] || []).push([id, r]);
+  if (!RIFFS[t.id] || !on(RIFFS[t.id].genre)) { t.id = 'boogie'; t.key = null; }
   app.innerHTML = `${head('Riffs and licks', 'Original riffs and licks in the styles you’re learning, as tab. Change the key and the tab moves with it.')}
     <div class="controls">
       <label class="field"><span>Riff</span><select class="r-id">${Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(GENRES[g] || g)}">${list.map(([id, r]) => `<option value="${id}"${id === t.id ? ' selected' : ''}>${esc(r.title)}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -551,6 +568,10 @@ function screenSettings() {
         <button class="btn" type="button" data-a="test">Test</button></div>
       <label class="chk"><input type="checkbox" class="countIn"${set.countIn ? ' checked' : ''}> Count in before the band starts</label>
     </section>
+    <section><h2>Styles</h2>
+      <p>Backings, riffs and suggestions only come from the styles you switch on.</p>
+      <div class="row">${Object.entries(GENRES).filter(([g]) => g !== 'any').map(([g, name]) => `<label class="chk"><input type="checkbox" data-style="${g}"${stylesOn(st)(g) ? ' checked' : ''}> ${esc(name)}</label>`).join('')}</div>
+    </section>
     <section><h2>Display</h2>
       <div class="row">${sel('theme', 'Theme', [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']], set.theme)}${sel('labels', 'Dots on chord diagrams show', [['degree', 'Degrees (R, 3, 5, ♭7)'], ['note', 'Note names'], ['finger', 'Fingers']], set.labels)}</div>
       <label class="chk"><input type="checkbox" class="lefty"${set.lefty ? ' checked' : ''}> Left-handed diagrams</label>
@@ -569,8 +590,8 @@ function screenSettings() {
       <div class="row"><button class="btn ghost danger" type="button" data-a="reset">Erase all progress</button></div>
     </section>
     <section><h2>About</h2>
-      <p>Learn the Neck: guitar sessions built around little pieces in rock, metal, blues and jazz. It covers movable chord shapes and solos across the whole neck. The sessions grew out of a 12-week “Guitar by Numbers” plan, so chords are named by number (1, 4, 5, 6m) as well as by letter.</p>
-      <p class="muted">Fonts: Big Shoulders and Atkinson Hyperlegible Next (SIL Open Font License); flat and sharp signs from DejaVu Sans. All riffs and licks are original.</p>
+      <p>Learn the Neck: play your way around the guitar neck in rock, blues, jazz, funk and soul, with movable chord shapes and solos everywhere on the neck. It grew out of a 12-week “Guitar by Numbers” plan, so chords are named by number (1, 4, 5, 6m) as well as by letter.</p>
+      <p class="muted">Fonts: Big Shoulders and Atkinson Hyperlegible Next (SIL Open Font License); flat and sharp signs from DejaVu Sans. All riffs and licks are original. Song backings use each song’s chords only; the band and its parts are the app’s own.</p>
     </section></div>`;
   const save = () => { S.save(); applySettings(); };
   $$('[data-vol]').forEach((r) => { r.oninput = () => { set.vol[r.dataset.vol] = +r.value; r.nextElementSibling.textContent = `${r.value}%`; save(); }; });
@@ -578,6 +599,7 @@ function screenSettings() {
   $('.voiceName').onchange = (e) => { set.voiceName = e.target.value; save(); };
   $('[data-a=test]').onclick = () => { A.ensureAudio(); A.say('Five seven. Key of B flat.'); A.chime('step'); };
   $('.countIn').onchange = (e) => { set.countIn = e.target.checked; save(); };
+  $$('[data-style]').forEach((cb) => { cb.onchange = () => { set.styles = { ...(set.styles || {}), [cb.dataset.style]: cb.checked }; save(); }; });
   $('.theme').onchange = (e) => { set.theme = e.target.value; save(); };
   $('.labels').onchange = (e) => { set.labels = e.target.value; save(); };
   $('.lefty').onchange = (e) => { set.lefty = e.target.checked; save(); };
