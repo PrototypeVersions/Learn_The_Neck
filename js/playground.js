@@ -138,7 +138,29 @@ export class PlaygroundEngine extends PlayEngine {
     const t = this.clock.next;
     this.clock.at(t, () => { this.renderAll(); if (say) A.say(say); });
   }
-  onStart() { this.syncBand(); super.onStart(); this.renderLoop(); }
+  onStart() { this.syncBand(); super.onStart(); this.renderLoop(); this.renderLook(); }
+  // Stopped: step through the loop one chord at a time to see (and hear) each shape. Play then starts from that chord.
+  look(d) {
+    if (this.running) return false;
+    const n = this.events.length;
+    const i = (((this.shown || 0) + d) % n + n) % n;
+    this.showEvent(i, this.events, true);
+    this.renderLook();
+    const ev = this.events[i];
+    if (ev && !this.hidden) A.strum(ev.v.sounding.filter((x) => x != null));
+    return true;
+  }
+  advance() { return this.look(1); }
+  back() { return this.look(-1); }
+  renderLook() {
+    const box = this.$('.look-step');
+    if (!box) return;
+    box.hidden = this.running;
+    const n = this.events.length;
+    this.$('.look-val').textContent = `Chord ${Math.min(this.shown, n - 1) + 1} of ${n}`;
+    $$('[data-a^=look]', box).forEach((b) => { b.disabled = n < 2; });
+    $$('.loop-bars .bar', this.el).forEach((b) => b.classList.toggle('look', !this.running && +b.dataset.bar === this.shown));
+  }
   onStop() { super.onStop(); this.pendingBars = null; if (this.dirty) { this.dirty = false; this.events = this.build({}); } this.renderAll(); }
 
   // ---------- where on the neck
@@ -240,6 +262,7 @@ export class PlaygroundEngine extends PlayEngine {
       <div class="pg-chords">
         <div class="now-slot"></div>
         <div class="pg-info">
+          <div class="pg-step look-step" role="group" aria-label="Look through the chords"><button class="btn icon" type="button" data-a="look-" aria-label="Previous chord">‹</button><span class="look-val"></span><button class="btn icon" type="button" data-a="look+" aria-label="Next chord">›</button></div>
           <div class="beats" aria-hidden="true"></div>
           <p class="pass-tag muted"></p>
           <div class="pg-step shapes-step" role="group" aria-label="Where to play the chords"><button class="btn icon" type="button" data-a="zone-" aria-label="Chord shapes lower">‹</button><span class="zone-val"></span><button class="btn icon" type="button" data-a="zone+" aria-label="Chord shapes higher">›</button></div>
@@ -323,6 +346,8 @@ export class PlaygroundEngine extends PlayEngine {
     on('[data-a=addbar]', () => { if (this.bars.length >= MAX_BARS) return; const src = this.bars[this.sel ?? this.bars.length - 1]; this.bars.splice((this.sel ?? this.bars.length - 1) + 1, 0, { c: src.c, beats: this.meter, section: null }); this.applyEdit(); });
     on('[data-a=delbar]', () => { if (this.bars.length <= 1) return; const i = this.sel ?? this.bars.length - 1; this.bars.splice(i, 1); this.sel = null; this.applyEdit(); });
     on('[data-a=reveal]', () => this.reveal());
+    on('[data-a="look-"]', () => this.look(-1));
+    on('[data-a="look+"]', () => this.look(1));
     this.renderAll();
   }
   saveView() { this.ctx.onView?.({ ...this.view }); this.renderAll(); }
@@ -331,6 +356,7 @@ export class PlaygroundEngine extends PlayEngine {
     this.renderHead(); this.renderScale(); this.renderLoop(); this.renderLegend(); this.renderControls();
     this.showEvent(Math.min(this.shown, this.events.length - 1), this.events, !this.running);
     if (!this.running) this.renderBeats(this.events[0].beats, -1);
+    this.renderLook();
   }
   renderHead() {
     const bpm = this.$('.bpm'); if (bpm) bpm.textContent = `${this.bpm} bpm`;
@@ -399,6 +425,7 @@ export class PlaygroundEngine extends PlayEngine {
         this.applyEdit();
       };
     });
+    this.renderLook();
   }
   renderLegend() {
     const el = this.$('.pg-legend');

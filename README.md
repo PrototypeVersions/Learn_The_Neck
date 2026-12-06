@@ -20,7 +20,7 @@ Play your way around the guitar neck: movable chord shapes, scales that fit, and
 
 ## Practising
 
-Press **Space** to play or stop.
+Press **Space** to play or stop. When stopped, the ‹ › arrows by the chord card (or the arrow keys) step through the loop one chord at a time, and Play starts from the chord you’re on.
 
 ## Developing
 
