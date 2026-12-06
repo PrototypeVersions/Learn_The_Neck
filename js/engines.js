@@ -18,7 +18,7 @@ function spokenChord(key, c) {
 export function voice(key, c, step, zone, tonic = null) {
   return M.placeChord(key, c, {
     family: step.family || 'barre', zone: zone ?? step.zone ?? 5, home: step.home || 'auto',
-    anchor: step.anchor ?? null, tonic, anchorTonic: step.anchorTonic !== false,
+    anchor: step.anchor ?? null, tonic, anchorTonic: step.anchorTonic !== false, barreZone: step.barreZone ?? null,
   });
 }
 export function window5(lo, hi, min = 5) {

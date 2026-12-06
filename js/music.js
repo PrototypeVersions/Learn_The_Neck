@@ -634,8 +634,38 @@ export function gripPositions(keyName, c0, family) {
   return out.sort((a, b) => a.center - b.center);
 }
 // The best voicing of a chord for a family, near a zone (fret number).
-export function voiceChord(keyName, c, { family = 'barre', zone = 5, home = 'auto', open = false } = {}) {
+// Where full barre shapes can sit for a key: the 1 chord as an E shape (root on the 6th string)
+// or an A shape (root on the 5th), an octave up where it fits. zone is the position's centre fret.
+export function barrePositions(keyName) {
+  const out = [];
+  for (const home of ['6', '5']) {
+    const n0 = homeFret(keyName, home);
+    for (const N of [n0 - 12, n0, n0 + 12]) {
+      if (N < 1 || N > 13) continue;
+      out.push({ home, homeFret: N, zone: Math.round(N + (home === '6' ? 1.5 : 1)) });
+    }
+  }
+  out.sort((a, b) => a.zone - b.zone);
+  return out.filter((p, i) => !i || p.zone !== out[i - 1].zone);
+}
+export function barreNear(keyName, zone) {
+  const list = barrePositions(keyName);
+  let best = list[0];
+  for (const p of list) if (Math.abs(p.zone - zone) < Math.abs(best.zone - zone)) best = p;
+  return best;
+}
+// The barre position a key starts in when nothing has been moved: the one voiceInBox picks by itself.
+export function barreDefaultZone(keyName) {
+  const home = autoHome(keyName);
+  const N = homeFret(keyName, home);
+  return Math.round(N + (home === '6' ? 1.5 : 1));
+}
+export function voiceChord(keyName, c, { family = 'barre', zone = 5, home = 'auto', open = false, barreZone = null } = {}) {
   if (family === 'open') return voiceInBox(keyName, c, { home, open: true });
+  if (family === 'barre' && barreZone != null) {
+    const p = barreNear(keyName, barreZone);
+    return voiceInBox(keyName, c, { home: p.home, homeFret: p.homeFret, open });
+  }
   if (family === 'barre') return voiceInBox(keyName, c, { home, open });
   const all = gripPositions(keyName, c, family);
   if (!all.length) return voiceInBox(keyName, c, { home });
@@ -648,7 +678,7 @@ const TONIC_FAMS = new Set(['shell', 'compact', 'drop2', 'boogie']);
 export function tonicOf(chords) { return chords.find((c) => c && c.deg === 1 && c.alter === 0) || chords[0] || null; }
 // Place a chord the way the sessions do: near a zone, optionally on one root string,
 // and (for shells, compact chords and drop-2s) centred on where the key's 1 chord sits.
-export function placeChord(keyName, c, { family = 'barre', zone = 5, home = 'auto', anchor = null, tonic = null, anchorTonic = true } = {}) {
+export function placeChord(keyName, c, { family = 'barre', zone = 5, home = 'auto', anchor = null, tonic = null, anchorTonic = true, barreZone = null } = {}) {
   let z = zone;
   if (anchorTonic && tonic && TONIC_FAMS.has(family)) {
     const tv = voiceChord(keyName, tonic, { family, zone });
@@ -658,7 +688,7 @@ export function placeChord(keyName, c, { family = 'barre', zone = 5, home = 'aut
     const list = gripPositions(keyName, c, family).filter((v) => v.rootString === anchor);
     if (list.length) { list.sort((a, b) => Math.abs(a.center - z) - Math.abs(b.center - z)); return list[0]; }
   }
-  return voiceChord(keyName, c, { family, zone: z, home });
+  return voiceChord(keyName, c, { family, zone: z, home, barreZone });
 }
 
 // =====================================================================

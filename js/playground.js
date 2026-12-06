@@ -60,7 +60,7 @@ export class PlaygroundEngine extends PlayEngine {
     this.areas = M.scaleAreas(this.key, this.scale);
     this.areaIdx = this.pickArea(step.area);
     this.zoneList = this.computeZones();
-    this.setZoneNear(this.zones[0], false);
+    this.setZoneNear(this.family === 'barre' ? M.barreDefaultZone(this.key) : this.zones[0], false);
     this.events = this.build({});
     this.playLabel = 'Play';
   }
@@ -78,7 +78,7 @@ export class PlaygroundEngine extends PlayEngine {
     const bars = pass !== this.pass && this.pendingBars ? this.pendingBars : this.bars;
     const tonic = M.tonicOf(this.palette) || M.tonicOf(bars.map((b) => b.c));
     return bars.map((b) => {
-      const v = voice(key, b.c, { ...this.step, family: this.family }, zone, tonic);
+      const v = voice(key, b.c, this.voiceStep(zone), zone, tonic);
       return { c: v.chord, v, beats: b.beats || this.meter, section: b.section };
     });
   }
@@ -207,8 +207,10 @@ export class PlaygroundEngine extends PlayEngine {
     this.ctx.onChange?.(this);
   }
   tryList() { return M.scaleChoices(this.key, this.chords(), this.scaleIds()).filter((x) => x.level === 'fits' || x.level === 'bluesy').map((x) => x.id); }
+  voiceStep(zone) { return { ...this.step, family: this.family, barreZone: this.family === 'barre' ? zone : null }; }
   computeZones() {
-    if (this.family === 'barre' || this.family === 'open') return [5];
+    if (this.family === 'barre') return M.barrePositions(this.key).map((p) => p.zone);
+    if (this.family === 'open') return [5];
     const tonic = M.tonicOf(this.palette) || this.bars[0].c;
     const centres = M.gripPositions(this.key, tonic, this.family).map((v) => Math.round(v.center)).filter((x) => x >= 1 && x <= 15);
     const list = [...new Set(centres)].sort((a, b) => a - b);
@@ -229,7 +231,7 @@ export class PlaygroundEngine extends PlayEngine {
   setFamily(fam) {
     this.family = fam;
     this.zoneList = this.computeZones();
-    this.setZoneNear(this.zone);
+    this.setZoneNear(fam === 'barre' ? M.barreDefaultZone(this.key) : this.zone);
   }
 
   // ---------- the loop
@@ -370,7 +372,10 @@ export class PlaygroundEngine extends PlayEngine {
     const zi = this.zoneList.indexOf(this.zone);
     if (zi >= 0) this.zonePos = zi;
     const z = this.$('.zone-val');
-    if (z) z.textContent = this.family === 'barre' || this.family === 'open' ? 'Shapes' : `Shapes at fret ${this.zone}`;
+    if (z) {
+      if (this.family === 'barre') { const p = M.barreNear(this.key, this.zone); z.textContent = `${p.home === '6' ? 'E' : 'A'} shape, fret ${p.homeFret}`; }
+      else z.textContent = this.family === 'open' ? 'Open shapes' : `Shapes at fret ${this.zone}`;
+    }
     const a = this.$('.area-val');
     if (a) {
       const ar = this.area;
@@ -419,7 +424,7 @@ export class PlaygroundEngine extends PlayEngine {
     $$('[data-pad]', this.el).forEach((b) => {
       b.onclick = () => {
         const c = this.palette[+b.dataset.pad];
-        if (this.sel == null) { const v = voice(this.key, c, { ...this.step, family: this.family }, this.zone, M.tonicOf(this.palette)); A.strum(v.sounding.filter((x) => x != null)); return; }
+        if (this.sel == null) { const v = voice(this.key, c, this.voiceStep(this.zone), this.zone, M.tonicOf(this.palette)); A.strum(v.sounding.filter((x) => x != null)); return; }
         this.bars[this.sel] = { c, beats: this.bars[this.sel].beats || this.meter, section: this.bars[this.sel].section };
         this.sel = this.sel + 1 < this.bars.length ? this.sel + 1 : null;
         this.applyEdit();
