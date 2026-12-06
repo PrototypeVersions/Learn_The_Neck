@@ -8,6 +8,7 @@ import { chartEditor, newChart, MapEngine, RiffEngine, FindEngine, loopOptions, 
 import { PlaygroundEngine } from './playground.js';
 import { neckSVG } from './diagram.js';
 import { Listener } from './pitch.js';
+import { parseSpaceCode, spaceCode, SPACE_CODE_HELP } from './spacecode.js';
 import { analyse, quickChord, frameSize, Capture, decodeFile, loopProg, chordToken, keyName as heardKey, chordName as heardChord } from './listen.js';
 import { $, $$, esc, acc, chordCard, toast, ago, download, copyText, pick } from './ui.js';
 
@@ -155,7 +156,10 @@ function screenSpaces() {
   const list = spacesOn();
   const nx = nextNew(list);
   const hereStage = (nx || list[0]).stage;
-  app.innerHTML = `<div class="path-head"><div><h1>Spaces</h1><p>Places to play, in twelve stages up the neck. Each space adds one new thing. Go in any order, stay as long as you like, and tick the ones you already know.</p></div></div>
+  const mine = (S.get().charts || []).filter((c) => c.from === 'code').sort((a, b) => b.updated - a.updated);
+  app.innerHTML = `<div class="path-head"><div><h1>Spaces</h1><p>Places to play, in twelve stages up the neck. Each space adds one new thing. Go in any order, stay as long as you like, and tick the ones you already know.</p>
+      <p class="path-acts"><a class="btn" href="#/paste">Paste a space for a song</a></p></div></div>
+    ${mine.length ? `<section class="your-spaces"><h2>Your song spaces</h2><ul class="sess spaces-list">${mine.map((c) => `<li><a href="#/songs/play/${c.id}"><span class="mark"></span><span class="code">♪</span><span class="t">${esc(c.title)}</span><span class="g">${esc(c.artist || '')}</span><span class="meta">Key of ${acc(c.key)}${c.minor ? ' minor' : ''}, ${c.bpm} bpm${c.meter === 3 ? ', in 3/4' : ''}.</span></a></li>`).join('')}</ul></section>` : ''}
     <ol class="frets">${Object.keys(STAGES).map(Number).map((n) => {
       const sp = list.filter((x) => x.stage === n);
       if (!sp.length) return '';
@@ -456,12 +460,65 @@ function screenListen() {
   if (heardLast) renderResult(heardLast.r); else show('start');
 }
 
+// ---------------------------------------------------------------- paste a space
+// A space code from Claude (or anywhere) becomes one of your song spaces.
+function screenPaste() {
+  setNav('spaces');
+  const canRead = !!(navigator.clipboard && navigator.clipboard.readText);
+  app.innerHTML = `${head('Paste a space', 'Ask Claude for a space for any song, then paste the code it writes here.')}
+    <div class="paste">
+      <label class="field"><span>Space code</span><textarea class="pc-text" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="LTN space v1&#10;Title: …&#10;Key: …&#10;Verse: 1 6m 4 5"></textarea></label>
+      <div class="ls-acts">${canRead ? '<button class="btn" type="button" data-a="clip">Paste from clipboard</button>' : ''}<button class="btn primary" type="button" data-a="open" disabled>Open the space</button></div>
+      <div class="pc-out" aria-live="polite"></div>
+      <section class="pc-how">
+        <h2>Getting a code</h2>
+        <p>In any chat with Claude, ask something like “Make me an LTN space for The Times They Are a-Changin’ by Bob Dylan”, then copy the code it writes and paste it above.</p>
+        <p>If Claude doesn’t know the format, copy these instructions into the chat first.</p>
+        <button class="btn ghost" type="button" data-a="help">Copy the instructions for Claude</button>
+      </section>
+    </div>`;
+  const $t = $('.pc-text'), $out = $('.pc-out'), $open = $('[data-a=open]');
+  let parsed = null;
+  const show = () => {
+    const text = $t.value;
+    if (!text.trim()) { parsed = null; $out.innerHTML = ''; $open.disabled = true; return; }
+    const r = parseSpaceCode(text);
+    parsed = r.chart ? r : null;
+    $open.disabled = !parsed;
+    if (r.error) { $out.innerHTML = `<p class="err">${esc(r.error)}</p>`; return; }
+    const c = r.chart;
+    const bits = [`Key of ${acc(c.key)}${c.minor ? ' minor' : ''}`, `${c.bpm} bpm`, c.meter === 3 ? 'in 3/4' : '', (GROOVES[c.groove] || c.groove).replace(/\s*\(3\/4\)/, '').toLowerCase(), M.FAMILIES[c.family].name.toLowerCase(), c.scale ? M.SCALES[c.scale].name.toLowerCase() : ''].filter(Boolean);
+    $out.innerHTML = `<div class="pc-card"><h2>${esc(c.title)}</h2><p class="muted">${c.artist ? `${esc(c.artist)}. ` : ''}${bits.join(', ')}.</p>
+      ${c.sections.map((s) => `<div class="pc-sec"><b>${esc(s.name)}</b><div class="chips">${M.parseProg(s.prog).chords.map((ch) => `<span class="chip"><b>${M.numberHTML(ch)}</b> ${acc(M.chordName(c.key, ch))}${ch.beats ? ` <small>${ch.beats} beats</small>` : ''}</span>`).join('')}</div></div>`).join('')}
+      ${r.warnings.length ? `<ul class="pc-warn">${r.warnings.map((w) => `<li>${acc(esc(w))}</li>`).join('')}</ul>` : ''}</div>`;
+  };
+  $t.oninput = show;
+  const clip = $('[data-a=clip]');
+  if (clip) clip.onclick = async () => {
+    try { $t.value = await navigator.clipboard.readText(); show(); } catch (e) { toast('The clipboard is locked here: press and hold in the box and choose Paste.', 4200); $t.focus(); }
+  };
+  $open.onclick = () => {
+    if (!parsed) return;
+    const st = S.get();
+    const c = parsed.chart;
+    // Pasting the same song again updates it rather than adding a copy.
+    const same = st.charts.find((x) => x.from === 'code' && x.title.toLowerCase() === c.title.toLowerCase() && (x.artist || '').toLowerCase() === (c.artist || '').toLowerCase());
+    const chart = same ? Object.assign(same, c, { updated: Date.now() }) : { ...c, id: 'c' + Date.now().toString(36), updated: Date.now() };
+    if (!same) st.charts.unshift(chart);
+    S.save();
+    toast(same ? 'Updated your space for this song.' : 'Saved to your song spaces.');
+    location.hash = `#/songs/play/${chart.id}`;
+  };
+  $('[data-a=help]').onclick = async () => { toast(await copyText(SPACE_CODE_HELP) ? 'Copied. Paste it into the chat, then name your song.' : 'Couldn’t copy here.', 3600); };
+}
+
 // ---------------------------------------------------------------- tools
 function screenTools() {
   setNav('tools');
   app.innerHTML = `${head('Tools', 'Everything from the spaces, free to use any time.')}
   <ul class="tools-list">
     <li><a href="#/listen"><b>Listen to a song</b><span>Play any song and get its key, its chords and the scales that fit, ready to play along with.</span></a></li>
+    <li><a href="#/paste"><b>Paste a space</b><span>Ask Claude in a chat for a space for any song, then paste its code here.</span></a></li>
     <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
     <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck: power chords, triads, shells, 9ths and 13ths, drop-2s.</span></a></li>
     <li><a href="#/neck"><b>Neck map</b><span>Pentatonic boxes, modes and arpeggios across the neck, with playback.</span></a></li>
@@ -721,16 +778,23 @@ function screenSongEdit(id) {
   chartEditor($('.ed'), chart, { onSave: (c) => { engineCtx().onChartSaved(c, false); location.hash = `#/songs/play/${c.id}`; } });
 }
 function screenSongPlay(id) {
-  setNav('tools');
   const st = S.get();
   const chart = st.charts.find((c) => c.id === id);
   if (!chart) { location.hash = '#/songs'; return; }
-  app.innerHTML = `${head(chart.title, `Key of ${acc(chart.key)}${chart.minor ? ' minor' : ''}. <a href="#/songs/edit/${chart.id}">Edit the chart</a>`)}
+  setNav(chart.from === 'code' ? 'spaces' : 'tools');
+  const about = `${chart.artist ? `${esc(chart.artist)}. ` : ''}Key of ${acc(chart.key)}${chart.minor ? ' minor' : ''}, ${chart.bpm} bpm${chart.meter === 3 ? ', in 3/4' : ''}.${chart.note ? ` ${acc(esc(chart.note))}` : ''}`;
+  app.innerHTML = `${head(chart.title, about)}
+    <p class="song-acts"><a class="btn small ghost" href="#/songs/edit/${chart.id}">Edit the chords</a><button class="btn small ghost" type="button" data-a="code">Copy the space code</button>${chart.from === 'code' ? '<a class="btn small ghost" href="#/paste">Paste another</a>' : ''}</p>
     <div class="controls">${sel('p-key', 'Key', keyOpts(), chart.key)}</div>
     <div class="stage"></div>`;
+  $('[data-a=code]').onclick = async () => { toast(await copyText(spaceCode(chart)) ? 'Copied. Paste it anywhere to keep or share this space.' : 'Couldn’t copy here.'); };
   const mount = () => {
     const { step } = loopStep(`c:${chart.id}`, st);
-    mountTool($('.stage'), PlaygroundEngine, { ...step, key: $('.p-key').value, family: chart.family || 'triadTop' }, { onView: (v) => { S.get().settings.pg = v; S.save(); } });
+    const fam = chart.family || 'triadTop';
+    mountTool($('.stage'), PlaygroundEngine, { ...step, key: $('.p-key').value, family: fam }, {
+      onChange: (e) => { if (e && e.family && e.family !== fam) { chart.family = e.family; S.save(); } },
+      onView: (v) => { S.get().settings.pg = v; S.save(); },
+    });
   };
   $('.p-key').onchange = mount;
   mount();
@@ -822,6 +886,7 @@ function route() {
   else if (a === 'jam') screenJam();
   else if (a === 'tools') screenTools();
   else if (a === 'listen') screenListen();
+  else if (a === 'paste') screenPaste();
   else if (a === 'shapes') screenShapes();
   else if (a === 'neck') screenNeck();
   else if (a === 'riffs') screenRiffs();

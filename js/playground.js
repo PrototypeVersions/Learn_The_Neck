@@ -13,16 +13,16 @@ const LEVEL_GROUP = { fits: 'Fit every chord', bluesy: 'Fit, with blues grit', s
 export const VIEW_DEFAULTS = { colours: 'chord', labels: 'number', hideClash: false, bendTargets: false, near: false, cues: true, bandChords: true };
 const MAX_BARS = 16;
 
-function barsFrom(sections, dom) {
+function barsFrom(sections, dom, meter = 4) {
   const out = [];
   for (const s of sections) {
     const p = M.parseProg(s.prog);
     p.chords.forEach((c0, i) => {
       const c = dom ? M.colorChord(c0, { dom: true }) : c0;
-      out.push({ c: { ...c, beats: null }, beats: c0.beats || 4, section: i === 0 ? s.name || null : null });
+      out.push({ c: { ...c, beats: null }, beats: c0.beats || meter, section: i === 0 ? s.name || null : null });
     });
   }
-  return out.length ? out : [{ c: M.parseChord('1'), beats: 4, section: null }];
+  return out.length ? out : [{ c: M.parseChord('1'), beats: meter, section: null }];
 }
 function uniqueChords(list) {
   const seen = new Set();
@@ -44,7 +44,7 @@ export class PlaygroundEngine extends PlayEngine {
     this.minor = !!step.minor;
     this.styles = (ctx.settings && ctx.settings.styles) || {};
     this.sets = [{ name: this.title, passes: 99, minor: this.minor }];
-    this.bars = barsFrom(sections, !!step.dom);
+    this.bars = barsFrom(sections, !!step.dom, this.meter);
     this.original = this.bars.map((b) => ({ ...b }));
     const pal = step.palette ? step.palette.map((t) => M.parseChord(t)).filter((c) => c && !c.error) : this.bars.map((b) => b.c);
     this.palette = uniqueChords(pal);
@@ -74,12 +74,12 @@ export class PlaygroundEngine extends PlayEngine {
   scaleIds() { return SCALE_IDS.filter((id) => id !== 'phrygian' || this.styles.metal || this.scale === 'phrygian'); }
   bestScale() { const list = M.scaleChoices(this.key, this.chords(), this.scaleIds()); return list.length ? list[0].id : 'minpent'; }
   build({ key = this.key, pass = this.pass, zone = this.zone } = {}) {
-    if (!this.bars) { const c = M.parseChord('1'); return [{ c, v: M.voiceChord(key, c, {}), beats: 4 }]; }
+    if (!this.bars) { const c = M.parseChord('1'); return [{ c, v: M.voiceChord(key, c, {}), beats: this.meter || 4 }]; }
     const bars = pass !== this.pass && this.pendingBars ? this.pendingBars : this.bars;
     const tonic = M.tonicOf(this.palette) || M.tonicOf(bars.map((b) => b.c));
     return bars.map((b) => {
       const v = voice(key, b.c, { ...this.step, family: this.family }, zone, tonic);
-      return { c: v.chord, v, beats: b.beats || 4, section: b.section };
+      return { c: v.chord, v, beats: b.beats || this.meter, section: b.section };
     });
   }
   peekNext() {
@@ -98,7 +98,7 @@ export class PlaygroundEngine extends PlayEngine {
         c = pick(choices.length ? choices : pal);
       }
       prev = c;
-      return { c, beats: b.beats || 4, section: null };
+      return { c, beats: b.beats || this.meter, section: null };
     });
   }
   schedule(n, t) {
@@ -320,7 +320,7 @@ export class PlaygroundEngine extends PlayEngine {
     on('[data-a=idea]', () => this.idea());
     on('[data-a=shuffle]', () => this.shuffleBars());
     on('[data-a=reset]', () => { this.bars = this.original.map((b) => ({ ...b })); this.sel = null; this.applyEdit(); });
-    on('[data-a=addbar]', () => { if (this.bars.length >= MAX_BARS) return; const src = this.bars[this.sel ?? this.bars.length - 1]; this.bars.splice((this.sel ?? this.bars.length - 1) + 1, 0, { c: src.c, beats: 4, section: null }); this.applyEdit(); });
+    on('[data-a=addbar]', () => { if (this.bars.length >= MAX_BARS) return; const src = this.bars[this.sel ?? this.bars.length - 1]; this.bars.splice((this.sel ?? this.bars.length - 1) + 1, 0, { c: src.c, beats: this.meter, section: null }); this.applyEdit(); });
     on('[data-a=delbar]', () => { if (this.bars.length <= 1) return; const i = this.sel ?? this.bars.length - 1; this.bars.splice(i, 1); this.sel = null; this.applyEdit(); });
     on('[data-a=reveal]', () => this.reveal());
     this.renderAll();
@@ -385,8 +385,8 @@ export class PlaygroundEngine extends PlayEngine {
     const bars = this.$('.loop-bars');
     if (!bars) return;
     const playing = this.running && !this.dirty ? this.shown : -1;
-    bars.innerHTML = this.bars.map((b, i) => `${b.section ? `<span class="sec-label">${esc(b.section)}</span>` : ''}<button type="button" class="bar${i === this.sel ? ' sel' : ''}${i === playing ? ' on' : ''}" data-bar="${i}" style="--span:${Math.min(2, (b.beats || 4) / 4)}" aria-pressed="${i === this.sel}" aria-label="Bar ${i + 1}: ${esc(M.chordName(k, b.c))}"><span class="bar-num">${M.numberHTML(b.c)}</span><span class="bar-name">${acc(M.chordName(k, b.c))}</span></button>`).join('');
-    bars.classList.toggle('has-part', this.bars.some((b) => (b.beats || 4) < 4));
+    bars.innerHTML = this.bars.map((b, i) => `${b.section ? `<span class="sec-label">${esc(b.section)}</span>` : ''}<button type="button" class="bar${i === this.sel ? ' sel' : ''}${i === playing ? ' on' : ''}" data-bar="${i}" style="--span:${Math.min(2, (b.beats || this.meter) / this.meter)}" aria-pressed="${i === this.sel}" aria-label="Bar ${i + 1}: ${esc(M.chordName(k, b.c))}"><span class="bar-num">${M.numberHTML(b.c)}</span><span class="bar-name">${acc(M.chordName(k, b.c))}</span></button>`).join('');
+    bars.classList.toggle('has-part', this.bars.some((b) => (b.beats || this.meter) < this.meter));
     this.$('.pads').innerHTML = this.palette.map((c, i) => `<button type="button" class="pad" data-pad="${i}"><span class="bar-num">${M.numberHTML(c)}</span><span class="bar-name">${acc(M.chordName(k, c))}</span></button>`).join('');
     this.$('.loop-msg').textContent = this.sel != null ? `Bar ${this.sel + 1}: tap a chord below to put it there.` : this.dirty && this.running ? 'Your changes start next time round.' : this.mix ? 'A new order each time round. Watch the Next card.' : 'Tap a bar, then a chord, to change the order.';
     $$('[data-bar]', this.el).forEach((b) => { b.onclick = () => { const i = +b.dataset.bar; this.sel = this.sel === i ? null : i; this.renderLoop(); }; });
@@ -394,7 +394,7 @@ export class PlaygroundEngine extends PlayEngine {
       b.onclick = () => {
         const c = this.palette[+b.dataset.pad];
         if (this.sel == null) { const v = voice(this.key, c, { ...this.step, family: this.family }, this.zone, M.tonicOf(this.palette)); A.strum(v.sounding.filter((x) => x != null)); return; }
-        this.bars[this.sel] = { c, beats: this.bars[this.sel].beats || 4, section: this.bars[this.sel].section };
+        this.bars[this.sel] = { c, beats: this.bars[this.sel].beats || this.meter, section: this.bars[this.sel].section };
         this.sel = this.sel + 1 < this.bars.length ? this.sel + 1 : null;
         this.applyEdit();
       };

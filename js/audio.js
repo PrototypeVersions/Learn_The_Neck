@@ -181,6 +181,10 @@ function drums(style, t, info) {
   } else if (style === 'two') {
     if (b % 2 === 0) kick(t, 0.7); else rim(t, 1);
     shaker(t, 0.7); shaker(t + spb / 2, 0.45);
+  } else if (style === 'waltz') {
+    // Oom-pah-pah: kick on one, brushed rim on two and three.
+    if (b % 3 === 0) { kick(t, 0.8); if (info.barIndex % 4 === 0 && b === 0) crash(t, 0.35); } else rim(t, 0.5);
+    shaker(t, 0.5); shaker(t + spb / 2, 0.28);
   } else if (style === 'ballad') {
     if (b === 0) kick(t, 0.85);
     if (b === 2) rim(t, 0.9);
@@ -242,6 +246,10 @@ function bassLine(style, t, info) {
   } else if (style === 'two') {
     const fifthBelow = root - 5 < 33 ? root + 7 : root - 5;
     if (info.beatInBar % 2 === 0) bass(k % 4 === 2 ? fifthBelow : root, t, spb * 0.8);
+  } else if (style === 'waltz') {
+    // Root on the first bar of a chord, the 5th below on its second.
+    const fifthBelow = root - 5 < 33 ? root + 7 : root - 5;
+    if (k % 3 === 0) bass(k % 6 === 3 ? fifthBelow : root, t, spb * 0.9, 0.85);
   } else if (style === 'ballad') {
     if (k === 0) bass(root, t, Math.min(info.chordBeats, 4) * spb * 0.92, 0.9);
     else if (k === 2 && info.chordBeats >= 4) bass(root + 7, t, spb * 1.8, 0.65);
@@ -267,6 +275,7 @@ function comp(style, t, info) {
   else if (style === 'swing') { if (b % 2 === 0) hit(t, spb * 0.35, 0.55); if (b === 1) hit(t + spb * 2 / 3, spb * 0.3, 0.5, false); }
   else if (style === 'funk') { const pat = { 0: [0, 0.75], 1: [0.5], 2: [0.25, 0.75], 3: [0.5] }[b] || []; pat.forEach((o) => hit(t + o * spb, spb * 0.14, 0.6, o % 0.5 === 0)); }
   else if (style === 'two') { if (b % 2 === 1) hit(t, spb * 0.25, 0.6); }
+  else if (style === 'waltz') { if (b % 3 !== 0) hit(t, spb * 0.45, b % 3 === 1 ? 0.55 : 0.45, b % 3 === 1); }
   else if (style === 'ballad') { if (k === 0) hit(t, spb * 3, 0.55); if (k === 2 && info.chordBeats >= 4) hit(t, spb * 1.5, 0.35, false); }
   else if (style === 'latin') { if (b === 0) hit(t, spb * 0.4, 0.6); if (b === 1) hit(t + spb / 2, spb * 0.4, 0.55, false); if (b === 2) hit(t + spb / 2, spb * 0.3, 0.45); if (b === 3) hit(t, spb * 0.4, 0.5, false); }
   else if (style === 'bossa') { const A = info.barIndex % 2 === 0; if (b === 0) hit(t, spb * 0.9, 0.5); if (A && b === 1) hit(t + spb / 2, spb * 0.9, 0.45); if (!A && b === 1) hit(t, spb * 0.9, 0.45); if (b === 2) hit(t + spb / 2, spb * 0.8, 0.4); if (!A && b === 3) hit(t + spb / 2, spb * 0.5, 0.35); }

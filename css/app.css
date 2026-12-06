@@ -526,3 +526,21 @@ kbd { font: 600 13px/1 var(--text); border: 1.5px solid var(--rule); border-bott
 .listen .note { margin: 0 0 14px; }
 .ls-save { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .ls-save .field { flex: 1 1 220px; }
+
+/* ---------------------------------------------------------------- paste a space */
+.path-acts { margin: 12px 0 0; }
+.your-spaces { margin: 8px 0 26px; }
+.your-spaces h2 { font: 700 22px/1.1 var(--display); margin: 0 0 8px; }
+.paste { display: grid; gap: 14px; max-width: 760px; }
+.pc-text { width: 100%; font: 16px/1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; min-height: 11em; resize: vertical; }
+.paste .ls-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.pc-out .err { margin: 0; }
+.pc-card { border: 1.5px solid var(--rule); border-radius: var(--r-md); padding: 14px; background: var(--surface); display: grid; gap: 10px; }
+.pc-card h2 { margin: 0; font: 700 26px/1.05 var(--display); }
+.pc-card .muted { margin: 0; }
+.pc-sec { display: grid; gap: 6px; }
+.pc-warn { margin: 0; padding-left: 1.1em; color: var(--muted); font-size: 15px; display: grid; gap: 3px; }
+.pc-how { border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.pc-how h2 { margin: 0; font: 700 20px/1.1 var(--display); }
+.pc-how p { margin: 0; max-width: 62ch; }
+.song-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }

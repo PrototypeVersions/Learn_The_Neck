@@ -231,5 +231,5 @@ export const RIFFS = {
 
 export const GROOVES = {
   rock: 'Rock', metal: 'Metal', shuffle: 'Shuffle', slow: 'Slow blues', swing: 'Swing', funk: 'Funk',
-  two: 'Country two-beat', ballad: 'Ballad', latin: 'Latin', bossa: 'Bossa nova', click: 'Click only', none: 'Silent',
+  two: 'Country two-beat', ballad: 'Ballad', waltz: 'Waltz (3/4)', latin: 'Latin', bossa: 'Bossa nova', click: 'Click only', none: 'Silent',
 };

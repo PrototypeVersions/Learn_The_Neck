@@ -74,7 +74,9 @@ export class PlayEngine extends Engine {
       this.groove = step.groove || (loop && loop.groove) || 'rock';
       this.family = step.family || (loop && loop.family) || 'barre';
     }
-    this.beats = step.beats || 4;
+    // Beats in a bar: 3 for waltzes (time 3/4), otherwise 4.
+    this.meter = step.meter === 3 || (!step.meter && (step.groove || this.groove) === 'waltz') ? 3 : 4;
+    this.beats = step.beats || this.meter;
     if (step.shuffleKeys) this.keys = shuffle(this.keys);
     this.zones = step.zones || [step.zone ?? (loop && loop.zone) ?? 5];
     this.zoneIdx = 0;
@@ -201,7 +203,7 @@ export class PlayEngine extends Engine {
   }
   onStart() {
     this.clock = new A.Clock({ bpm: this.bpm, schedule: (n, t) => this.schedule(n, t) });
-    this.countTotal = 4;
+    this.countTotal = this.meter || 4;
     this.sched = { phase: this.countIn ? 'count' : 'play', left: this.countIn ? this.countTotal : 0, ev: this.shown || 0, beat: 0 };
     this.barBeat = 0; this.barIndex = 0;
     if (!this.countIn) A.say(M.numberSay(this.events[this.sched.ev].c));
@@ -230,7 +232,7 @@ export class PlayEngine extends Engine {
     const spb = clock.spb;
     const nextEv = S.ev + 1 < evs.length ? evs[S.ev + 1] : evs[0];
     A.grooveBeat(this.groove, t, {
-      beatInBar: this.barBeat % 4, barIndex: Math.floor(this.barBeat / 4), beatInChord: b, chordBeats: ev.beats,
+      beatInBar: this.barBeat % (this.meter || 4), barIndex: Math.floor(this.barBeat / (this.meter || 4)), beatInChord: b, chordBeats: ev.beats,
       rootPc: ev.v.rootPc, quality: ev.c.quality, nextRootPc: nextEv.v.rootPc, spb, comp: this.compNotes(ev.v),
     }, this.parts);
     const evIdx = S.ev;
@@ -591,6 +593,7 @@ export function chartEditor(el, chart, { onSave, saveLabel = 'Save chart' } = {}
       <label class="field"><span>Key</span><select name="key">${M.KEYS.map((k) => `<option${k === c.key ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="field"><span>Tempo</span><input name="bpm" type="number" inputmode="numeric" min="40" max="220" value="${c.bpm}"></label>
       <label class="field"><span>Feel</span><select name="groove">${opt(GROOVES, c.groove || 'rock')}</select></label>
+      <label class="field"><span>Time</span><select name="meter"><option value="4"${c.meter === 3 ? '' : ' selected'}>4/4</option><option value="3"${c.meter === 3 ? ' selected' : ''}>3/4 (waltz)</option></select></label>
       <label class="field"><span>Shapes</span><select name="family">${opt(M.FAMILIES, c.family || 'triadTop')}</select></label>
     </div>
     <div class="row"><label class="chk"><input type="checkbox" name="minor"${c.minor ? ' checked' : ''}> Minor key</label>
@@ -640,7 +643,7 @@ export function chartEditor(el, chart, { onSave, saveLabel = 'Save chart' } = {}
     e.preventDefault();
     c.title = f.title.value.trim() || 'My song';
     c.key = f.key.value; c.bpm = Math.max(40, Math.min(220, +f.bpm.value || 84));
-    c.groove = f.groove.value; c.family = f.family.value; c.minor = f.minor.checked; c.dom = f.dom.checked;
+    c.groove = f.groove.value; c.family = f.family.value; c.minor = f.minor.checked; c.dom = f.dom.checked; c.meter = +f.meter.value === 3 ? 3 : 4;
     c.sections = c.sections.filter((s) => s.prog.trim() || s.name.trim());
     c.updated = Date.now();
     onSave && onSave(c);
@@ -672,7 +675,7 @@ export function loopStep(value, state) {
     const c = (state.charts || []).find((x) => x.id === id);
     if (c) {
       const sections = (c.sections || []).filter((x) => (x.prog || '').trim());
-      return { step: { source: 'chart', family: c.family, name: c.title, sections, key: c.key, minor: !!c.minor, bpm: c.bpm, groove: c.groove, dom: !!c.dom, genre: 'rock' }, chart: c };
+      return { step: { source: 'chart', family: c.family, name: c.title, sections, key: c.key, minor: !!c.minor, bpm: c.bpm, groove: c.groove, meter: c.meter === 3 ? 3 : 4, scale: c.scale, dom: !!c.dom, genre: 'rock' }, chart: c };
     }
   }
   if (kind === 's') {
