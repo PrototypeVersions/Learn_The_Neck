@@ -21,6 +21,8 @@ Press **Space** to play or stop, **→** and **←** to move between steps. A pa
 
 It's a static site with no build step: plain ES modules, SVG diagrams, Web Audio and the Web Speech API.
 
+The live site is served by GitHub Pages from the `gh-pages` branch, which mirrors `main`. After changing `main`, publish with `git push origin main:gh-pages` (or switch Pages to build from `main` in the repo's Settings → Pages).
+
 ```
 python3 -m http.server 8000   # then open http://localhost:8000
 node tests/music.test.mjs     # theory, voicings, scale boxes, tab parsing
