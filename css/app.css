@@ -471,3 +471,29 @@ kbd { font: 600 13px/1 var(--text); border: 1.5px solid var(--rule); border-bott
   .pg-step span { min-width: 8em; }
 }
 @media (max-width: 420px) { .pg-transport .pg-mode .seg button { padding: 0 9px; } .pad { padding: 6px 10px; } }
+
+/* mystery key: the numbers stay, the names and the neck wait until you ask */
+.pg-myst { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 16px; border: 1.5px dashed var(--3); border-radius: var(--r-md); }
+.pg-myst p { margin: 0; font: 700 20px/1.25 var(--display); }
+.pg.mystery .pg-scale, .pg.mystery .pg-legend, .pg.mystery .shapes-step, .pg.mystery .fam-field, .pg.mystery .neck-wrap { display: none; }
+.pg.mystery .bar-name, .pg.mystery .cc-name, .pg.mystery .cc-where { visibility: hidden; }
+
+/* ---------- home and spaces ---------- */
+.pickup-main .stage-name { margin: 0 0 4px; color: var(--muted); font-weight: 700; font-size: 15px; }
+.pickup-note a { font-weight: 700; }
+.spaces-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+.spaces-list .know { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; padding-right: 6px; }
+.space { display: grid; gap: 16px; }
+.sp-head { display: grid; gap: 6px; }
+.sp-head .crumbs { display: flex; gap: 14px; flex-wrap: wrap; font-size: 15px; }
+.sp-head .crumbs a { color: var(--muted); font-weight: 600; }
+.sp-stage { margin: 0; color: var(--muted); font-weight: 700; font-size: 15px; }
+.sp-head h1 { font: 800 clamp(38px, 6vw, 58px)/1 var(--display); }
+.sp-new { margin: 0; font-size: 18px; max-width: 64ch; }
+.sp-acts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.sp-why { max-width: 66ch; padding: 12px 16px; border-left: 4px solid var(--3); background: var(--surface); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.sp-why p { margin: 0; }
+.sp-controls { margin-bottom: 0; }
+.sp-nav { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--rule); }
+.sp-nav .btn { white-space: normal; text-align: left; }
+@media (max-width: 560px) { .spaces-list li { grid-template-columns: 1fr; } .spaces-list .know { padding: 0 0 8px 40px; } .sp-new { font-size: 16px; } }

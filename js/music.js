@@ -897,7 +897,9 @@ export function scaleFit(keyName, chords, scaleId) {
   const uniq = chords.filter((c) => { const k = numberText(c); if (seen.has(k)) return false; seen.add(k); return true; });
   const bad = [], blue = [];
   for (const c of uniq) {
-    const tones = chordTones(keyName, c);
+    // Judge against the chord's core (root, 3rd, 5th, 7th). 9ths, 13ths and the ♯9 are colour on top:
+    // a scale doesn't have to contain them, and the minor pentatonic over a 7♯9 is the whole point.
+    const tones = chordTones(keyName, c).filter((t) => !['9', '13', '♯9'].includes(t.label));
     const cp = tones.map((t) => t.pc);
     if (fitsTogether([...sp, ...cp])) continue;
     const third = BLUE_OK.has(scaleId) && tones.find((t) => t.label === '3');

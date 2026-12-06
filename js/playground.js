@@ -51,7 +51,9 @@ export class PlaygroundEngine extends PlayEngine {
     this.view = { ...VIEW_DEFAULTS, ...((ctx.settings && ctx.settings.pg) || {}) };
     this.bandChords = this.view.bandChords !== false;
     this.mode = ['solo', 'chords', 'trade'].includes(step.mode) ? step.mode : 'solo';
-    this.follow = !!step.follow; this.tryEach = false; this.climb = false; this.mix = false;
+    this.follow = !!step.follow; this.tryEach = false; this.climb = !!step.climb && this.mode === 'chords'; this.mix = false;
+    this.ideas = step.ideas || [];
+    this.mystery = !!step.mystery; this.revealed = false;
     this.sel = null; this.dirty = false; this.pendingBars = null;
     this.scale = step.scale && M.SCALES[step.scale] ? step.scale : this.bestScale();
     this.homeScale = this.scale;
@@ -230,7 +232,8 @@ export class PlaygroundEngine extends PlayEngine {
 
   // ---------- drawing
   mount() {
-    this.el.innerHTML = `<div class="eng pg">
+    this.el.innerHTML = `<div class="eng pg${this.mystery ? ' mystery' : ''}">
+      ${this.mystery ? '<div class="pg-myst"><p class="myst-msg">Mystery key. Press Play, find the home note by ear, then the scale that fits.</p><button class="btn" type="button" data-a="reveal">Show me</button></div>' : ''}
       <div class="pg-scale">
         <div class="pg-scale-main">
           <label class="field"><span>Scale</span><select class="sc-pick"></select></label>
@@ -289,7 +292,7 @@ export class PlaygroundEngine extends PlayEngine {
           </div>
         </div>
       </details>
-      <details class="pedal"><summary>Use my loop pedal</summary>
+      <details class="pedal"${this.step.pedal ? ' open' : ''}><summary>Use my loop pedal</summary>
         <ol class="pedal-steps">
           <li>Press Record bars below. The app counts you in and plays drums only.</li>
           <li>Start recording on your pedal right on bar 1, play the chords for <b class="bars-n"></b> bars, and close the loop on the next bar 1.</li>
@@ -330,6 +333,7 @@ export class PlaygroundEngine extends PlayEngine {
     on('[data-a=reset]', () => { this.bars = this.original.map((b) => ({ ...b })); this.sel = null; this.applyEdit(); });
     on('[data-a=addbar]', () => { if (this.bars.length >= MAX_BARS) return; const src = this.bars[this.sel ?? this.bars.length - 1]; this.bars.splice((this.sel ?? this.bars.length - 1) + 1, 0, { c: src.c, beats: 4, section: null }); this.applyEdit(); });
     on('[data-a=delbar]', () => { if (this.bars.length <= 1) return; const i = this.sel ?? this.bars.length - 1; this.bars.splice(i, 1); this.sel = null; this.applyEdit(); });
+    on('[data-a=reveal]', () => this.reveal());
     on('[data-a=record]', () => this.recordMode());
     on('[data-a=tap]', () => this.tap());
     this.renderAll();
@@ -432,9 +436,24 @@ export class PlaygroundEngine extends PlayEngine {
     if (tonicName && tonicName !== M.keyOf(this.key).name) return M.degreeLabel(this.key, n.pc);
     return n.label;
   }
+  get hidden() { return this.mystery && !this.revealed; }
+  reveal() {
+    this.revealed = true;
+    this.el.querySelector('.pg').classList.remove('mystery');
+    const m = this.$('.myst-msg');
+    if (m) m.innerHTML = `It’s <b>${acc(keyName(this.key, this.minor))}</b>. Were you close?`;
+    const b = this.$('[data-a=reveal]'); if (b) b.remove();
+    this.renderAll();
+  }
   drawNeck(ev, nx) {
     const box = this.$('.pg-neck');
     if (!box) return;
+    if (this.hidden) {
+      const p = this.mainPos();
+      const w = window5(p.lo, p.hi, 6);
+      box.innerHTML = neckSVG({ lefty: this.lefty, from: w.from, to: w.to, notes: [] });
+      return;
+    }
     if (this.roleAt() === 'chords') { this.drawShapes(ev, nx); return; }
     const pos = this.posFor(ev);
     const w = this.neckWindow();
@@ -497,14 +516,22 @@ export class PlaygroundEngine extends PlayEngine {
     if (!ev) return;
     const nx = i + 1 < evs.length ? evs[i + 1] : (this.upcoming ? this.upcoming.events[0] : (this.pendingBars ? null : evs[0]));
     const big = this.roleAt() === 'chords';
-    this.$('.now-slot').innerHTML = chordCard(ev.v, { size: big ? 'lg' : 'md', labels: this.labels, lefty: this.lefty });
-    this.$('.next-slot').innerHTML = nx ? `<p class="next-label">Next</p>${chordCard(nx.v, { size: 'sm', labels: this.labels, lefty: this.lefty, where: false })}` : '';
+    if (this.hidden) {
+      this.$('.now-slot').innerHTML = `<div class="cc cc-md cc-hidden"><div class="cc-num">${M.numberHTML(ev.c)}</div><div class="q-box" aria-hidden="true">?</div></div>`;
+      this.$('.next-slot').innerHTML = nx ? `<p class="next-label">Next</p><div class="cc cc-sm cc-hidden"><div class="cc-num">${M.numberHTML(nx.c)}</div></div>` : '';
+    } else {
+      this.$('.now-slot').innerHTML = chordCard(ev.v, { size: big ? 'lg' : 'md', labels: this.labels, lefty: this.lefty });
+      this.$('.next-slot').innerHTML = nx ? `<p class="next-label">Next</p>${chordCard(nx.v, { size: 'sm', labels: this.labels, lefty: this.lefty, where: false })}` : '';
+    }
     $$('.loop-bars .bar', this.el).forEach((b) => b.classList.toggle('on', +b.dataset.bar === i && !idle && !this.dirty));
     this.drawNeck(ev, nx);
   }
   idea() {
     const pool = [...(this.roleAt() === 'chords' ? IDEAS.chords : IDEAS.solo), ...IDEAS.loop];
-    let txt = pick(pool);
+    // A space's own ideas come up first, then the general ones.
+    const own = this.ideas.filter((x) => x !== this.lastIdea);
+    let txt = own.length && (!this.ideaCount || this.ideaCount % 3 === 0) ? pick(own) : pick(pool);
+    this.ideaCount = (this.ideaCount || 0) + 1;
     for (let k = 0; k < 5 && txt === this.lastIdea; k++) txt = pick(pool);
     this.lastIdea = txt;
     this.$('.pg-idea').textContent = txt;

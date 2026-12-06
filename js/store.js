@@ -11,7 +11,8 @@ export const DEFAULTS = () => ({
     labels: 'degree', lefty: false, autoNext: true, wake: true, countIn: true,
     styles: { rock: true, blues: true, jazz: true, funk: true, soul: true, metal: false },
   },
-  sessions: {}, // code -> { plays, last, status: 'done' | 'again', note }
+  spaces: {}, // id -> { sec, plays, last, known, src, key, family }
+  sessions: {}, // from the old lessons; kept so old backups still load
   checks: {}, // fret -> time ticked
   next: { code: '1.1', note: '' },
   resume: null, // { code, step, left, at }
@@ -34,7 +35,7 @@ function merge(base, saved) {
   out.settings.vol = { ...base.settings.vol, ...((saved.settings || {}).vol || {}) };
   out.settings.styles = { ...base.settings.styles, ...((saved.settings || {}).styles || {}) };
   out.next = { ...base.next, ...(saved.next || {}) };
-  for (const k of ['sessions', 'checks', 'tools', 'days']) out[k] = { ...(saved[k] || {}) };
+  for (const k of ['spaces', 'sessions', 'checks', 'tools', 'days']) out[k] = { ...(saved[k] || {}) };
   for (const k of ['log', 'charts', 'phrases']) out[k] = Array.isArray(saved[k]) ? saved[k] : [];
   return out;
 }
@@ -94,7 +95,7 @@ export function totals() {
 export function exportJSON() { return JSON.stringify(get(), null, 1); }
 export function importJSON(text) {
   const data = JSON.parse(text);
-  if (!data || typeof data !== 'object' || !data.settings || !data.sessions) throw new Error('This file isn’t a Learn the Neck backup.');
+  if (!data || typeof data !== 'object' || !data.settings || !(data.spaces || data.sessions)) throw new Error('This file isn’t a Learn the Neck backup.');
   state = merge(DEFAULTS(), data);
   save(true);
   return state;

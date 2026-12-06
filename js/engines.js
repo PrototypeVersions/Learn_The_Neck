@@ -1,6 +1,7 @@
-// Step engines. Nothing here is timed: every engine waits for you to press Play, Next or Stop.
+// Engines for the tools: the band (the base for the playground), riffs, scale maps and the note finder.
+// Nothing here is timed: every engine waits for you to press Play.
 import * as M from './music.js';
-import { chordSVG, scaleSVG, neckSVG, whereInShape, degClass } from './diagram.js';
+import { neckSVG, whereInShape, degClass } from './diagram.js';
 import * as A from './audio.js';
 import { Listener } from './pitch.js';
 import { LOOPS, SONGS, RIFFS, GROOVES } from './songs.js';
@@ -9,14 +10,6 @@ import { $$, esc, acc, pick, shuffle, chordCard, aimHTML, keyName } from './ui.j
 const QSAY = { maj: 'major', min: 'minor', '7': 'seven', m7: 'minor seven', maj7: 'major seven', '9': 'nine', '13': 'thirteen', m7b5: 'half diminished', dim: 'diminished', sus4: 'sus four', sus2: 'sus two', '6': 'six', '5': 'five', '7#9': 'seven sharp nine', m9: 'minor nine' };
 const STR = M.STRING_NAME;
 
-export function chartTokens(chart) {
-  const seen = new Set(); const out = [];
-  for (const s of chart.sections || []) for (const c of M.parseProg(s.prog).chords) {
-    const t = M.numberText(c);
-    if (!seen.has(t)) { seen.add(t); out.push(t); }
-  }
-  return out.length ? out : ['1', '4', '5'];
-}
 function spokenChord(key, c) {
   const root = M.chordRoot(key, c).name;
   const q = QSAY[c.quality];
@@ -32,11 +25,6 @@ export function window5(lo, hi, min = 5) {
   let from = Math.max(0, lo - 1), to = Math.max(hi + 1, from + min);
   if (to > 22) { to = 22; from = Math.max(0, to - min); }
   return { from, to };
-}
-function neckOf(v, extra = {}) {
-  const notes = v.frets.map((f, s) => (f == null ? null : { string: s, fret: f, label: v.labels[s] })).filter(Boolean);
-  for (const x of v.extra || []) notes.push({ string: x.string, fret: x.fret, label: x.label, cls: degClass(x.label) + ' extra' });
-  return neckSVG({ from: 0, to: 15, notes, ...extra });
 }
 const playBtn = (label = 'Play') => `<button class="btn primary play-btn" type="button" data-a="toggle" aria-pressed="false">${label}</button>`;
 const tempoCtl = () => '<div class="stepper" role="group" aria-label="Tempo"><button class="btn icon" data-a="slower" aria-label="Slower" type="button">−</button><span class="val bpm"></span><button class="btn icon" data-a="faster" aria-label="Faster" type="button">+</button></div>';
@@ -59,166 +47,6 @@ class Engine {
   advance() { return false; }
   back() { return false; }
   wire() { const b = this.$('[data-a=toggle]'); if (b) b.onclick = () => this.toggle(); }
-}
-
-// ---------------------------------------------------------------- learn: shapes, one at a time
-export class LearnEngine extends Engine {
-  constructor(el, step, ctx) {
-    super(el, step, ctx);
-    const chart = step.source === 'chart' ? ctx.chart : null;
-    this.key = chart ? chart.key : (step.key || 'A');
-    if (step.positionsOf) {
-      const c = M.parseChord(step.positionsOf);
-      const fam = step.family || 'triadTop';
-      const list = M.gripPositions(this.key, c, fam);
-      this.items = list.map((v, i) => ({ v, c: v.chord, note: `Position ${i + 1} of ${list.length}: ${v.grip ? v.grip.name : ''}, around fret ${Math.round(v.center)}` }));
-    } else {
-      const tokens = chart ? chartTokens(chart) : (step.chords || ['1']);
-      const tonic = M.tonicOf(tokens.map((t) => M.parseChord(typeof t === 'string' ? t : t.c)));
-      this.items = tokens.map((t) => {
-        const o = typeof t === 'string' ? { c: t } : t;
-        let c = M.parseChord(o.c);
-        if (o.color || step.color) c = M.colorChord(c, { mode: 'color', dom: !!step.dom });
-        const st = { ...step, ...(o.family ? { family: o.family } : {}), ...(o.open ? { family: 'open' } : {}) };
-        const v = voice(this.key, c, st, o.zone ?? step.zone, o.family ? null : tonic);
-        return { v, c: v.chord, note: o.note };
-      });
-    }
-    this.i = 0;
-  }
-  mount() {
-    this.el.innerHTML = `<div class="eng learn">
-      <div class="pair"><div class="now-slot"></div><div class="next-slot"></div></div>
-      <p class="hint-line"></p>
-      <div class="neck-strip" aria-label="Where this shape sits on the neck"></div>
-      <div class="eng-tools">
-        <button class="btn ghost" type="button" data-a="prev">Previous</button>
-        <span class="count"></span>
-        <button class="btn ghost" type="button" data-a="hear">Hear it</button>
-        <button class="btn" type="button" data-a="next">Next shape</button>
-      </div></div>`;
-    this.$('[data-a=prev]').onclick = () => this.back();
-    this.$('[data-a=next]').onclick = () => { if (!this.advance()) this.ctx.requestNext?.(); };
-    this.$('[data-a=hear]').onclick = () => A.strum(this.items[this.i].v.sounding.filter((x) => x != null));
-    this.render();
-  }
-  render() {
-    const it = this.items[this.i];
-    const nx = this.items[this.i + 1];
-    const hl = this.step.highlight ? [this.step.highlight, this.step.highlight === '3' ? '♭3' : this.step.highlight] : null;
-    this.$('.now-slot').innerHTML = chordCard(it.v, { size: 'xl', labels: this.labels, lefty: this.lefty, highlight: hl });
-    this.$('.next-slot').innerHTML = nx ? `<p class="next-label">Next</p>${chordCard(nx.v, { size: 'sm', labels: this.labels, lefty: this.lefty, where: false })}` : '<p class="next-label">Last one</p>';
-    this.$('.count').textContent = `${this.i + 1} of ${this.items.length}`;
-    let hint = it.note ? esc(it.note) : '';
-    if (this.step.highlight) hint = aimHTML(it.v, this.step.highlight).replace('Aim for', 'Find');
-    this.$('.hint-line').innerHTML = hint;
-    this.$('.neck-strip').innerHTML = neckOf(it.v, { lefty: this.lefty });
-    this.$('[data-a=next]').textContent = this.i === this.items.length - 1 ? 'Done with these' : 'Next shape';
-  }
-  advance() { if (this.i >= this.items.length - 1) return false; this.i++; this.render(); return true; }
-  back() { if (this.i === 0) return false; this.i--; this.render(); return true; }
-}
-
-// ---------------------------------------------------------------- call: a number drill
-export class CallEngine extends Engine {
-  get hasTransport() { return true; }
-  constructor(el, step, ctx) {
-    super(el, step, ctx);
-    const chart = step.source === 'chart' ? ctx.chart : null;
-    this.mode = step.mode || 'chords';
-    this.keys = chart ? [chart.key] : (step.keys || [step.key || 'A']);
-    this.keyIdx = 0; this.key = this.keys[0];
-    this.pool = chart ? chartTokens(chart) : (step.pool || ['1', '4', '5']);
-    this.every = step.every || 4; this.reveal = step.reveal || 'half';
-    this.rotate = step.rotate || 0; this.auto = true;
-    this.zone = step.zone ?? 5;
-    this.calls = 0; this.last = null; this.timer = null; this.q = null;
-    this.tonic = M.tonicOf(this.pool.map((t) => M.parseChord(t)));
-    this.playLabel = 'Start calling';
-  }
-  mount() {
-    this.el.innerHTML = `<div class="eng call">
-      <p class="keyline"></p>
-      <div class="call-stage">
-        <div class="call-q"><div class="call-num" aria-live="assertive"></div><p class="call-sub"></p></div>
-        <div class="call-a"><div class="call-diagram"></div><p class="call-answer"></p></div>
-      </div>
-      <div class="item-bar" aria-hidden="true"><i></i></div>
-      <div class="eng-tools">
-        ${playBtn(this.playLabel)}
-        <button class="btn" type="button" data-a="nextcall">Next call</button>
-        <div class="seg" role="group" aria-label="Calls come"><button type="button" data-m="auto">Every <span class="every"></span></button><button type="button" data-m="manual">When I press Next</button></div>
-        <div class="stepper" role="group" aria-label="Time between calls"><button class="btn icon" type="button" data-a="slower" aria-label="More time">−</button><button class="btn icon" type="button" data-a="faster" aria-label="Less time">+</button></div>
-        <div class="seg" role="group" aria-label="Show the answer"><button type="button" data-r="now">Answer now</button><button type="button" data-r="half">Halfway</button><button type="button" data-r="never">Hide</button></div>
-      </div></div>`;
-    this.wire();
-    this.$('[data-a=nextcall]').onclick = () => { if (!this.running) this.start(); else this.newCall(); };
-    this.$('[data-a=slower]').onclick = () => { this.every = Math.min(12, this.every + 1); this.renderTools(); };
-    this.$('[data-a=faster]').onclick = () => { this.every = Math.max(1, this.every - 1); this.renderTools(); };
-    $$('[data-m]', this.el).forEach((b) => { b.onclick = () => { this.auto = b.dataset.m === 'auto'; this.renderTools(); if (this.running) this.schedule(); }; });
-    $$('[data-r]', this.el).forEach((b) => { b.onclick = () => { this.reveal = b.dataset.r; this.renderTools(); if (this.reveal === 'now') this.showAnswer(); }; });
-    this.renderTools(); this.renderKey(); this.idle();
-  }
-  renderTools() {
-    this.$('.every').textContent = `${this.every} s`;
-    $$('[data-r]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.r === this.reveal)));
-    $$('[data-m]', this.el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.m === 'auto') === this.auto)));
-  }
-  renderKey() { this.$('.keyline').innerHTML = `Key of <b>${acc(keyName(this.key))}</b>, ${esc(M.FAMILIES[this.step.family || 'barre'].short)}${this.step.zone != null ? ` around fret ${this.zone}` : ''}.`; }
-  idle() {
-    const v = voice(this.key, this.tonic, this.step, this.zone, this.tonic);
-    this.$('.call-num').innerHTML = '<span class="ready">Ready</span>';
-    this.$('.call-sub').textContent = 'Press Start. Play each chord the moment you hear it, and say the number.';
-    this.$('.call-diagram').innerHTML = chordCard(v, { size: 'lg', labels: this.labels, lefty: this.lefty });
-  }
-  onStart() { this.calls = 0; this.newCall(`Key of ${keyName(this.key)}. `); }
-  onStop() { clearTimeout(this.timer); A.quiet(); }
-  schedule() {
-    clearTimeout(this.timer);
-    this.callStart = performance.now();
-    this.callDur = this.every * 1000 + (this.extra || 0);
-    if (this.auto) this.timer = setTimeout(() => this.newCall(), this.callDur);
-    const loop = () => {
-      if (!this.running) return;
-      const p = this.auto ? Math.min(1, (performance.now() - this.callStart) / this.callDur) : 0;
-      this.$('.item-bar i').style.width = `${this.auto ? (1 - p) * 100 : 0}%`;
-      if (this.reveal === 'half' && (this.auto ? p >= 0.5 : performance.now() - this.callStart > this.every * 500) && !this.revealed) this.showAnswer();
-      this.raf = requestAnimationFrame(loop);
-    };
-    cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(loop);
-  }
-  newCall(pre = '') {
-    if (!this.running) return;
-    this.extra = 0;
-    if (this.calls > 0 && this.rotate && this.keys.length > 1 && this.calls % this.rotate === 0) {
-      this.keyIdx = (this.keyIdx + 1) % this.keys.length; this.key = this.keys[this.keyIdx];
-      pre = `Key of ${keyName(this.key)}. `; this.extra = 2000; this.renderKey();
-    }
-    this.calls++;
-    let pool = this.pool.filter((t) => t !== this.last);
-    if (!pool.length) pool = this.pool;
-    const tok = pick(pool); this.last = tok;
-    let c = M.parseChord(tok);
-    if (this.step.color) c = M.colorChord(c, { mode: 'color', dom: !!this.step.dom });
-    const v = voice(this.key, c, this.step, this.zone, this.tonic);
-    this.q = { v, c: v.chord };
-    this.revealed = false;
-    const num = this.$('.call-num');
-    num.innerHTML = M.numberHTML(v.chord);
-    num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
-    this.$('.call-sub').textContent = '';
-    this.$('.call-diagram').innerHTML = '<div class="cc cc-lg cc-hidden"><div class="q-box" aria-hidden="true">?</div></div>';
-    this.$('.call-answer').innerHTML = '';
-    if (this.reveal === 'now') this.showAnswer();
-    A.say(pre + M.numberSay(v.chord));
-    this.schedule();
-  }
-  showAnswer() {
-    if (!this.q || this.revealed) return;
-    this.revealed = true;
-    this.$('.call-diagram').innerHTML = chordCard(this.q.v, { size: 'lg', labels: this.labels, lefty: this.lefty, num: false });
-  }
-  advance() { if (this.running) { this.newCall(); return true; } return false; }
 }
 
 // ---------------------------------------------------------------- play-along (and the base for jams)
@@ -438,122 +266,6 @@ export class PlayEngine extends Engine {
     if (moved) {
       this.sched.phase = 'count'; this.sched.left = this.countTotal;
       this.clock.at(t, () => this.showEvent(0, this.events, true));
-    }
-  }
-}
-
-// ---------------------------------------------------------------- jam: solo over the band (or your loop pedal)
-export class JamEngine extends PlayEngine {
-  constructor(el, step, ctx) {
-    super(el, { ...step, band: { drums: true, bass: true, comp: true, ...(step.band || {}) } }, ctx);
-    const loop = step.loop ? LOOPS.find((l) => l.id === step.loop) : null;
-    this.scale = step.scale || (loop && loop.scale) || 'minpent';
-    this.scaleKey = step.scaleKey || (loop && loop.scaleKey) || null;
-    this.where = { box: step.box, boxes: step.boxes, window: step.window, neck: step.neck, minFret: step.minFret || 0 };
-    this.target = step.target || '3';
-    this.pedal = false;
-    this.cues = false;
-    this.show = 'chord';
-  }
-  pos() {
-    const k = this.scaleKey || this.key;
-    return M.positionFor({ key: k, scale: this.scale, ...this.where });
-  }
-  mount() {
-    const sc = M.SCALES[this.scale];
-    this.el.innerHTML = `<div class="eng jam">
-      <div class="play-head"><p class="keyline"></p><p class="play-meta"><span class="set-name"></span> <span class="pass-tag"></span></p></div>
-      <div class="jam-top"><div class="now-slot"></div><div class="jam-info"><p class="scale-name"><b>${esc(sc.name)}</b> <span class="where-name"></span></p><p class="aim-line"></p><div class="beats" aria-hidden="true"></div></div><div class="next-slot"></div></div>
-      <div class="neck-wrap"><div class="jam-neck"></div></div>
-      <div class="legend"><span><i class="lg d-R"></i>root of the chord</span><span><i class="lg d-3"></i>3rd</span><span><i class="lg d-5"></i>5th</span><span><i class="lg d-7"></i>7th</span><span><i class="lg dashed"></i>chord note that isn’t in the scale</span><span><i class="lg scale"></i>other scale notes</span></div>
-      <div class="grid" aria-label="Chart"></div>
-      <div class="eng-tools">${playBtn()}${tempoCtl()}
-        <div class="seg" role="group" aria-label="Dots show"><button type="button" data-show="chord">Chord tones</button><button type="button" data-show="scale">Scale degrees</button><button type="button" data-show="names">Note names</button></div>
-      </div>
-      ${this.bandToggles()}
-      <details class="pedal"${this.step.pedal ? ' open' : ''}><summary>Use my loop pedal</summary>
-        <ol class="pedal-steps">
-          <li>Press Record bars below. The app counts you in and plays drums only.</li>
-          <li>Start recording on your pedal right on bar 1, play the chords for <b class="bars-n"></b> bars, and close the loop on the next bar 1.</li>
-          <li>Solo over your loop. If the dots drift from your loop, press Tap on 1 on the first beat of your loop.</li>
-        </ol>
-        <div class="row"><button class="btn" type="button" data-a="record">Record bars</button><button class="btn ghost" type="button" data-a="tap">Tap on 1</button><span class="pedal-msg muted" role="status"></span></div>
-      </details></div>`;
-    this.wireCommon();
-    $$('[data-show]', this.el).forEach((b) => { b.onclick = () => { this.show = b.dataset.show; this.renderShow(); this.drawNeck(this.events[this.shown]); }; });
-    this.$('[data-a=record]').onclick = () => this.recordMode();
-    this.$('[data-a=tap]').onclick = () => this.tap();
-    this.$('.bars-n').textContent = String(this.barCount());
-    this.renderShow(); this.renderHead(); this.renderGrid(); this.showEvent(0, this.events, true); this.renderBeats(this.events[0].beats, -1);
-  }
-  barCount() { return Math.ceil(this.events.reduce((a, e) => a + e.beats, 0) / 4); }
-  renderShow() { $$('[data-show]', this.el).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === this.show))); }
-  cardFor(ev) { return chordCard(ev.v, { size: 'md', labels: this.labels, lefty: this.lefty, where: false }); }
-  onEvent(ev) { this.drawNeck(ev); }
-  onPassChange() { this.drawNeck(this.events[this.shown]); }
-  drawNeck(ev) {
-    const pos = this.pos();
-    const w = this.where.neck ? { from: 0, to: 17 } : window5(pos.lo, pos.hi, 6);
-    const tones = ev ? M.chordTones(this.key, ev.c) : [];
-    const toneOf = new Map(tones.map((t) => [t.pc, t]));
-    const notes = [];
-    const inScale = new Set();
-    for (const n of pos.notes) {
-      inScale.add(n.string + ':' + n.fret);
-      const t = toneOf.get(n.pc);
-      if (this.show === 'chord' && t) notes.push({ string: n.string, fret: n.fret, label: t.label, cls: degClass(t.label), ring: t.label === '3' || t.label === '♭3' ? this.target === '3' : false });
-      else if (this.show === 'names') notes.push({ string: n.string, fret: n.fret, label: n.name, cls: n.label === '1' ? 'd-R' : 'd-scale' });
-      else notes.push({ string: n.string, fret: n.fret, label: this.show === 'chord' ? '' : n.label, cls: this.show === 'scale' ? degClass(n.label) : 'd-scale small' });
-    }
-    if (this.show === 'chord' && ev) {
-      const scalePcs = new Set(M.scaleOnNeck(this.scaleKey || this.key, this.scale, 0, 11).notes.map((n) => n.pc));
-      for (let s = 0; s < 6; s++) for (let f = w.from; f <= w.to; f++) {
-        if (inScale.has(s + ':' + f)) continue;
-        const t = toneOf.get(M.pcAt(s, f));
-        if (!t) continue;
-        // In the scale but just outside this box: a quiet hint. Not in the scale at all: a dashed ring.
-        if (scalePcs.has(t.pc)) notes.push({ string: s, fret: f, label: '', cls: degClass(t.label) + ' small near' });
-        else notes.push({ string: s, fret: f, label: t.label, cls: degClass(t.label) + ' outside' });
-      }
-    }
-    this.$('.jam-neck').innerHTML = neckSVG({ lefty: this.lefty, from: w.from, to: w.to, notes });
-    this.$('.where-name').textContent = this.where.neck ? 'across the neck' : this.where.window ? `frets ${this.where.window[0]}–${this.where.window[1]}` : this.where.boxes ? `boxes ${this.where.boxes.join(', ')}` : `box ${pos.box || 1}`;
-    if (ev) {
-      const t3 = tones.find((t) => t.label === '3' || t.label === '♭3');
-      const t7 = tones.find((t) => t.label === '♭7' || t.label === '7');
-      const out = t3 && !pos.notes.some((n) => n.pc === t3.pc);
-      const bits = [];
-      if (t3) bits.push(`its ${acc(t3.label)} is <b>${acc(t3.name)}</b>${out ? ' (outside the scale: bend or slide into it)' : ''}`);
-      if (t7) bits.push(`its ${acc(t7.label)} is <b>${acc(t7.name)}</b>`);
-      const t5 = tones.find((t) => t.label === '5');
-      if (!t3 && t5) bits.push(`its 5 is <b>${acc(t5.name)}</b>`);
-      bits.push(`the root is <b>${acc(tones[0].name)}</b>`);
-      this.$('.aim-line').innerHTML = `Over <b>${acc(ev.v.name)}</b>: ${bits.join('; ')}.`;
-    }
-  }
-  recordMode() {
-    this.parts.comp = false; this.parts.bass = false; this.parts.drums = true;
-    $$('[data-part]', this.el).forEach((cb) => { cb.checked = !!this.parts[cb.dataset.part]; });
-    if (this.running) this.stop();
-    this.shown = 0;
-    this.$('.pedal-msg').textContent = 'Counting in. Start recording on bar 1.';
-    this.start();
-    this.recording = true;
-  }
-  tap() {
-    if (!this.running || !this.clock) { this.$('.pedal-msg').textContent = 'Press Play first, then tap on the first beat of your loop.'; return; }
-    const t = A.audioCtx().currentTime;
-    this.sched = { phase: 'play', left: 0, ev: 0, beat: 1 };
-    this.barBeat = 1;
-    this.clock.resync(t + this.clock.spb);
-    this.showEvent(0, this.events);
-    this.$('.pedal-msg').textContent = 'Synced to your loop.';
-  }
-  schedule(n, t) {
-    super.schedule(n, t);
-    if (this.recording && this.sched.phase === 'play' && this.sched.ev === 0 && this.sched.beat === 1 && this.pass > 0) {
-      this.recording = false;
-      this.clock.at(t, () => { this.$('.pedal-msg').textContent = 'Loop closed? Now solo over it.'; });
     }
   }
 }
@@ -937,62 +649,6 @@ export function chartEditor(el, chart, { onSave, saveLabel = 'Save chart' } = {}
   drawSecs();
 }
 
-export class WriteEngine extends Engine {
-  mount() {
-    const what = this.step.what;
-    if (what === 'chart') {
-      this.el.innerHTML = '<div class="eng write"><div class="ed"></div></div>';
-      const chart = (this.step.song && this.ctx.chart) ? this.ctx.chart : newChart({ title: this.step.song ? 'My piece' : 'A song I play', family: this.step.family || 'triadTop', groove: this.step.groove || 'rock' });
-      chartEditor(this.$('.ed'), chart, { onSave: (c) => this.ctx.onChartSaved?.(c, !!this.step.song), saveLabel: this.step.song ? 'Save as my piece' : 'Save chart' });
-    } else if (what === 'phrase') {
-      this.key = this.step.key || 'A'; this.scale = this.step.scale || 'minpent';
-      this.pos = M.positionFor({ key: this.key, scale: this.scale, box: this.step.box || 1 });
-      this.el.innerHTML = `<div class="eng write phrase-write">
-        <p class="keyline"><b>${acc(keyName(this.key))} ${esc(M.scaleWord(this.scale))}</b>, box ${this.pos.box}.</p>
-        <div class="neck-wrap"><div class="pw-neck"></div></div>
-        <label class="field"><span>Your phrase, as degrees</span><input class="pw-in" placeholder="♭3 4 5 ♭7 1′" autocomplete="off"></label>
-        <p class="note muted">Use the numbers on the dots. Add ′ (or ') for the higher octave and , for the lower one: 1′ is the next root up. Rhythm: 5:2 holds a note for 2 beats.</p>
-        <div class="row"><button type="button" class="btn" data-a="play">Play it back</button><button type="button" class="btn ghost" data-a="save">Save phrase</button><span class="pw-msg muted" role="status"></span></div></div>`;
-      const inp = this.$('.pw-in');
-      const parse = () => {
-        const out = [];
-        for (const raw of inp.value.replace(/′/g, "'").split(/\s+/)) {
-          if (!raw) continue;
-          const m = /^([♭b#♯]?[1-7])([',]*)(?::(\d*\.?\d+))?$/.exec(raw);
-          if (!m) continue;
-          const label = m[1].replace('b', '♭').replace('#', '♯');
-          let oct = 0; for (const ch of m[2]) oct += ch === "'" ? 1 : -1;
-          out.push({ label, oct, beats: m[3] ? parseFloat(m[3]) : 1, n: M.noteInPosition(this.pos, label, oct) });
-        }
-        return out;
-      };
-      const draw = () => {
-        const ph = parse();
-        const ids = new Set(ph.filter((x) => x.n).map((x) => x.n.string + ':' + x.n.fret));
-        const notes = this.pos.notes.map((n) => ({ string: n.string, fret: n.fret, label: n.label, cls: degClass(n.label), ring: ids.has(n.string + ':' + n.fret), faded: ids.size > 0 && !ids.has(n.string + ':' + n.fret) }));
-        const w = window5(this.pos.lo, this.pos.hi, 5);
-        this.$('.pw-neck').innerHTML = neckSVG({ lefty: this.lefty, from: w.from, to: w.to, notes });
-        const missing = ph.filter((x) => !x.n).length;
-        this.$('.pw-msg').textContent = missing ? `${missing} note${missing > 1 ? 's aren’t' : ' isn’t'} in this box, so ${missing > 1 ? 'they’re' : 'it’s'} skipped.` : '';
-        return ph;
-      };
-      inp.oninput = draw; draw();
-      this.$('[data-a=play]').onclick = () => {
-        const ac = A.ensureAudio(); if (!ac) return;
-        let t = ac.currentTime + 0.1; const spb = 0.45;
-        for (const x of draw()) { if (x.n) A.pluck(x.n.midi, t, 0.9, x.beats * spb * 0.95); t += x.beats * spb; }
-      };
-      this.$('[data-a=save]').onclick = () => { if (inp.value.trim()) { this.ctx.onPhrase?.({ at: Date.now(), key: this.key, scale: this.scale, box: this.pos.box, notes: inp.value.trim() }); this.$('.pw-msg').textContent = 'Saved under Songs.'; } };
-    } else {
-      this.el.innerHTML = `<div class="eng write"><label class="field"><span>${esc(this.step.prompt || 'Your note')}</span>
-        <textarea class="note-in" rows="4" placeholder="Write a line or two"></textarea></label><p class="muted">This goes into your note for this session.</p></div>`;
-      const ta = this.$('.note-in');
-      ta.value = this.ctx.getNote?.() || '';
-      ta.oninput = () => this.ctx.setNote?.(ta.value);
-    }
-  }
-}
-
 // ---------------------------------------------------------------- free play, with an optional band
 // Styles the player has switched on (Settings). Metal is off unless they turn it on.
 export function stylesOn(state) {
@@ -1028,52 +684,4 @@ export function loopStep(value, state) {
   }
   const l = LOOPS.find((x) => x.id === id) || LOOPS[0];
   return { step: { loop: l.id, prog: l.prog, sections: [{ name: null, prog: l.prog }], name: l.title, key: l.key, minor: !!l.minor, bpm: l.bpm, groove: l.groove, family: l.family, scale: l.scale, zone: l.zone ?? 5, genre: l.genre } };
-}
-
-export class FreeEngine extends Engine {
-  mount() {
-    const st = this.step;
-    if (!st.band) {
-      this.el.innerHTML = '<div class="eng free"><p class="free-big">Your time</p><p class="muted">No backing here. Follow the notes, and move on when you’re ready.</p></div>';
-      return;
-    }
-    const state = this.ctx.state || {};
-    this.el.innerHTML = `<div class="eng free band">
-      <p class="band-intro">Pick a backing loop and press Play, or just play on your own.</p>
-      <div class="row band-pick">
-        <label class="field"><span>Backing</span><select class="b-src">${loopOptions(state)}</select></label>
-        <label class="field"><span>Key</span><select class="b-key">${M.KEYS.map((k) => `<option>${k}</option>`).join('')}</select></label>
-        <button class="btn primary b-play" type="button">Play</button>
-      </div>
-      <div class="band-stage"></div></div>`;
-    const src = this.$('.b-src'), key = this.$('.b-key');
-    src.value = st.loop ? `l:${st.loop}` : 'l:rockA';
-    const sync = () => { const { step, chart } = loopStep(src.value, state); key.value = chart ? chart.key : step.key; };
-    sync();
-    src.onchange = () => { sync(); if (this.band) this.playBand(); };
-    key.onchange = () => { if (this.band) this.playBand(); };
-    this.$('.b-play').onclick = () => (this.band ? this.stopBand() : this.playBand());
-  }
-  playBand() {
-    this.stopBand(true);
-    const state = this.ctx.state || {};
-    const { step, chart } = loopStep(this.$('.b-src').value, state);
-    const k = this.$('.b-key').value;
-    const s = { ...step, key: k, keys: [k], band: { drums: true, bass: true, comp: true } };
-    this.band = new PlayEngine(this.$('.band-stage'), s, { ...this.ctx, compact: true, chart: chart ? { ...chart, key: k } : this.ctx.chart });
-    this.band.cues = false;
-    this.band.mount(); this.band.start();
-    this.$('.b-play').textContent = 'Stop';
-  }
-  stopBand(quietly) {
-    if (this.band) { this.band.stop(); this.band = null; }
-    if (!quietly) { this.$('.band-stage').innerHTML = ''; this.$('.b-play').textContent = 'Play'; }
-  }
-  stop() { this.stopBand(true); }
-}
-
-export const ENGINES = { learn: LearnEngine, call: CallEngine, play: PlayEngine, jam: JamEngine, riff: RiffEngine, map: MapEngine, find: FindEngine, write: WriteEngine, free: FreeEngine };
-export function makeEngine(el, step, ctx) {
-  const E = ENGINES[step.type] || FreeEngine;
-  return new E(el, step, ctx);
 }

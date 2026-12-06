@@ -2,17 +2,17 @@
 import * as M from './music.js';
 import * as A from './audio.js';
 import * as S from './store.js';
-import { UNITS, SESSIONS, byCode, nextCode, STEP_LABEL } from './curriculum.js';
+import { SPACES, STAGES, SPACE_BY_ID, MYSTERY_LOOPS } from './spaces.js';
 import { LOOPS, SONGS, RIFFS, GENRES } from './songs.js';
-import { makeEngine, chartEditor, newChart, MapEngine, RiffEngine, FindEngine, PlayEngine, loopOptions, loopStep, stylesOn } from './engines.js';
+import { chartEditor, newChart, MapEngine, RiffEngine, FindEngine, loopOptions, loopStep, stylesOn, songTitle } from './engines.js';
 import { PlaygroundEngine } from './playground.js';
 import { neckSVG } from './diagram.js';
 import { Listener } from './pitch.js';
-import { $, $$, esc, acc, chordCard, toast, ago, download, copyText } from './ui.js';
+import { $, $$, esc, acc, chordCard, toast, ago, download, copyText, pick } from './ui.js';
 
 const app = $('#app');
 let current = null; // { engine, next, prev, cleanup }
-let sessionClock = { code: null, t0: 0 };
+let spaceTick = 0; // counts time in a space while the band plays
 const QNAMES = { maj: 'Major', min: 'Minor', '5': 'Power chord (5)', '7': 'Dominant 7', maj7: 'Major 7', m7: 'Minor 7', '6': '6', '9': '9', m9: 'Minor 9', '13': '13', '7#9': '7♯9', m7b5: 'Half-diminished (m7♭5)', dim: 'Diminished', sus4: 'Sus4', sus2: 'Sus2' };
 
 // ---------------------------------------------------------------- setup
@@ -23,6 +23,7 @@ function applySettings() {
   A.setVoice(st.voice, st.voiceName);
 }
 function stopCurrent() {
+  clearInterval(spaceTick); spaceTick = 0;
   if (current) {
     try { current.engine && current.engine.stop(); } catch (e) { /* ignore */ }
     try { current.cleanup && current.cleanup(); } catch (e) { /* ignore */ }
@@ -42,13 +43,12 @@ function engineCtx(extra = {}) {
       const i = st.charts.findIndex((x) => x.id === c.id);
       if (i >= 0) st.charts[i] = c; else st.charts.push(c);
       if (asSong) st.songId = c.id;
-      S.save(); toast(asSong ? 'Saved as your piece.' : 'Chart saved under Songs.');
+      S.save(); toast('Chart saved.');
     },
     onPhrase: (p) => { st.phrases.push(p); S.save(); },
     ...extra,
   };
 }
-function status(code) { const r = S.get().sessions[code]; return r ? r.status || null : null; }
 function setNav(name) { $$('.topnav a').forEach((a) => { if (a.dataset.nav === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
 function head(title, sub) { return `<div class="page-head"><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>`; }
 const sel = (cls, label, opts, cur) => `<label class="field"><span>${esc(label)}</span><select class="${cls}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${acc(t)}</option>`).join('')}</select></label>`;
@@ -66,33 +66,52 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && current && current.awake) keepAwake(true); });
 
+// ---------------------------------------------------------------- spaces: where you are
+const PLAYED_SEC = 30; // a space counts as played once you've played in it for half a minute
+function spacesOn(st = S.get()) { const on = stylesOn(st); return SPACES.filter((x) => on(x.style)); }
+function spaceRec(id) { const st = S.get(); st.spaces = st.spaces || {}; return st.spaces[id] || (st.spaces[id] = { sec: 0, plays: 0 }); }
+function peekRec(id) { return (S.get().spaces || {})[id] || { sec: 0, plays: 0 }; }
+const isPlayed = (id) => peekRec(id).sec >= PLAYED_SEC;
+const isKnown = (id) => !!peekRec(id).known;
+function nextNew(list = spacesOn()) { return list.find((x) => !isPlayed(x.id) && !isKnown(x.id)) || null; }
+// The space you've played but not been back to for longest (ties: the one with the least time in it).
+function revisit(list = spacesOn(), except = null) {
+  const c = list.filter((x) => isPlayed(x.id) && !isKnown(x.id) && (!except || x.id !== except.id));
+  c.sort((a, b) => (peekRec(a.id).last || 0) - (peekRec(b.id).last || 0) || peekRec(a.id).sec - peekRec(b.id).sec);
+  return c[0] || null;
+}
+const mins = (sec) => Math.max(1, Math.round(sec / 60));
+function spaceIndex(sp) { const list = SPACES.filter((x) => x.stage === sp.stage); return list.indexOf(sp) + 1; }
+
 // ---------------------------------------------------------------- home
 function screenHome() {
   setNav('home');
   const st = S.get();
-  const s = byCode(st.next.code) || SESSIONS[0];
-  const rec = st.sessions[s.code] || {};
-  const doneCount = SESSIONS.filter((x) => status(x.code) === 'done' || status(x.code) === 'again').length;
-  const fresh = doneCount === 0 && !rec.status;
-  const resumeStep = rec.status === 'started' && rec.step > 0 ? rec.step : 0;
+  const list = spacesOn(st);
+  const fresh = !list.some((x) => isPlayed(x.id) || isKnown(x.id));
+  const nx = nextNew(list);
+  const back = revisit(list, nx);
+  const main = nx || back || list[0];
   const days = []; const d = new Date();
   for (let i = 6; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - i); days.push(!!st.days[S.dayKey(x)]); }
   const streak = S.streak();
+  const done = list.filter((x) => isPlayed(x.id) || isKnown(x.id)).length;
   app.innerHTML = `<div class="home">
     <section class="pickup" aria-labelledby="pick">
-      <p class="pickup-label" id="pick">${fresh ? 'Start here' : 'Pick up at'}</p>
-      <div class="pickup-code" aria-label="Session ${s.code}">${s.code}</div>
-      <div class="pickup-main"><h1>${esc(s.title)}</h1><p class="piece"><span class="genre">${esc(GENRES[s.genre] || '')}.</span> ${esc(s.piece)}</p></div>
-      ${st.next.note ? `<p class="pickup-note"><b>Your note:</b> ${esc(st.next.note)}</p>` : ''}
+      <p class="pickup-label" id="pick">${fresh ? 'Start here' : nx ? 'Next new space' : 'Play again'}</p>
+      <div class="pickup-code" aria-label="Stage ${main.stage}">${main.stage}</div>
+      <div class="pickup-main"><p class="stage-name">Stage ${main.stage}: ${esc(STAGES[main.stage])}</p><h1>${acc(main.title)}</h1><p class="piece">${acc(main.new)}</p></div>
       <div class="pickup-actions">
-        <a class="btn primary big" href="#/s/${s.code}">${resumeStep ? `Continue ${s.code} at step ${resumeStep + 1}` : `Start ${s.code}`}</a>
-        <a class="btn big" href="#/path">Choose another session</a>
+        <a class="btn primary big" href="#/space/${main.id}">Play</a>
+        ${back && back !== main ? `<a class="btn big" href="#/space/${back.id}">Revisit: ${acc(back.title)}</a>` : ''}
+        <a class="btn big ghost" href="#/spaces">All spaces</a>
       </div>
+      ${fresh ? '<p class="pickup-note">Already know some of this? Open <a href="#/spaces">All spaces</a> and tick the ones you know, and they won’t be suggested.</p>' : ''}
     </section>
     <section class="neckline" aria-labelledby="yn">
       <h2 id="yn">Your neck</h2>
-      ${miniNeck(s.fret)}
-      <p class="neck-caption">Fret ${s.fret}: ${esc(s.unit.title)}. ${doneCount} of ${SESSIONS.length} sessions done.</p>
+      ${miniNeck(main.stage)}
+      <p class="neck-caption">${done} of ${list.length} spaces played or known.</p>
       <div class="week" aria-label="Days you practised this week">${days.map((on) => `<i class="${on ? 'on' : ''}"></i>`).join('')}<span class="muted">&nbsp;${streak > 1 ? `${streak} days in a row` : 'this week'}</span></div>
     </section>
     <section class="tools" aria-labelledby="tl">
@@ -101,10 +120,10 @@ function screenHome() {
         <li><a href="#/jam"><b>Jam</b><span>Backing loops and 80 well-known songs. Solo, play the chords, or take turns. Works with your loop pedal.</span></a></li>
         <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck, in the shapes you choose.</span></a></li>
         <li><a href="#/neck"><b>Neck map</b><span>Scales and boxes across the whole neck.</span></a></li>
-        <li><a href="#/riffs"><b>Riffs and licks</b><span>All ${Object.keys(RIFFS).length} riffs as tab, in any key, at any speed.</span></a></li>
+        <li><a href="#/riffs"><b>Riffs and licks</b><span>Original riffs as tab, in any key, at any speed.</span></a></li>
         <li><a href="#/find"><b>Note finder</b><span>A game for learning where every note is. Can listen through the mic.</span></a></li>
         <li><a href="#/tuner"><b>Tuner</b><span>Uses the microphone.</span></a></li>
-        <li><a href="#/songs"><b>Songs</b><span>Your charts, written as numbers. Play them in any key.</span></a></li>
+        <li><a href="#/songs"><b>Your charts</b><span>Write songs as numbers and play them in any key.</span></a></li>
       </ul>
     </section>
     <section><button class="btn" type="button" data-a="copy">Copy where I am</button> <span class="muted">for jotting down or texting to yourself</span></section>
@@ -112,161 +131,137 @@ function screenHome() {
   $('[data-a=copy]').onclick = async () => { (await copyText(whereText())) ? toast('Copied. Paste it anywhere.') : toast('Couldn’t copy on this browser.'); };
 }
 function miniNeck(here) {
-  const st = S.get();
-  return `<a class="mini-neck" href="#/path" aria-label="Your progress up the neck. You are at fret ${here}. Open the session list."><span class="nut"></span>${UNITS.map((u) => {
-    const done = u.sessions.filter((s) => ['done', 'again'].includes(status(s.code))).length;
-    const inl = [3, 5, 7, 9].includes(u.fret) ? '<span class="inl"></span>' : u.fret === 12 ? '<span class="inl2"><i></i><i></i></span>' : '';
-    return `<span class="mf"><span class="fill" style="height:${(done / u.sessions.length) * 100}%"></span>${inl}${u.fret === here ? '<span class="here"></span>' : ''}<span class="num">${u.fret}</span></span>`;
+  const list = spacesOn();
+  return `<a class="mini-neck" href="#/spaces" aria-label="Your progress up the neck, stage ${here} of 12. Open all spaces."><span class="nut"></span>${Object.keys(STAGES).map(Number).map((n) => {
+    const sp = list.filter((x) => x.stage === n);
+    const done = sp.filter((x) => isPlayed(x.id) || isKnown(x.id)).length;
+    const inl = [3, 5, 7, 9].includes(n) ? '<span class="inl"></span>' : n === 12 ? '<span class="inl2"><i></i><i></i></span>' : '';
+    return `<span class="mf"><span class="fill" style="height:${sp.length ? (done / sp.length) * 100 : 0}%"></span>${inl}${n === here ? '<span class="here"></span>' : ''}<span class="num">${n}</span></span>`;
   }).join('')}</a>`;
 }
 function whereText() {
-  const st = S.get();
-  const s = byCode(st.next.code) || SESSIONS[0];
-  const done = SESSIONS.filter((x) => ['done', 'again'].includes(status(x.code))).map((x) => x.code);
-  const checks = Object.keys(st.checks).sort((a, b) => a - b);
-  return [`Learn the Neck: next up ${s.code}, ${s.title}.`, st.next.note ? `Note: ${st.next.note}` : '', done.length ? `Done: ${done.join(', ')}` : 'Nothing done yet.', checks.length ? `Stage checks passed: fret ${checks.join(', ')}` : ''].filter(Boolean).join('\n');
+  const list = spacesOn();
+  const nx = nextNew(list);
+  const played = list.filter((x) => isPlayed(x.id)).map((x) => `${x.title} (${mins(peekRec(x.id).sec)} min)`);
+  const known = list.filter((x) => isKnown(x.id)).map((x) => x.title);
+  return ['Learn the Neck', nx ? `Next new space: ${nx.title} (stage ${nx.stage}).` : 'Every space played.', played.length ? `Played: ${played.join(', ')}.` : 'Nothing played yet.', known.length ? `Known: ${known.join(', ')}.` : ''].filter(Boolean).join('\n');
 }
 
-// ---------------------------------------------------------------- path
-function screenPath() {
-  setNav('path');
-  const st = S.get();
-  const here = (byCode(st.next.code) || SESSIONS[0]);
-  app.innerHTML = `<div class="path-head"><div><h1>Up the neck</h1><p>Twelve frets, three sessions each. Pick any session, in any order. Each one is about 20 minutes, built around one piece of music.</p></div>
-    <form class="jump" novalidate><label class="field"><span>Go to a session</span><input name="code" placeholder="3.2" inputmode="decimal" autocomplete="off" aria-describedby="jump-err"></label><button class="btn" type="submit">Go</button></form></div>
-    <p class="err" id="jump-err" role="status"></p>
-    <ol class="frets">${UNITS.map((u) => {
-      const passed = !!st.checks[u.fret];
-      const inl = [3, 5, 7, 9].includes(u.fret) ? '<span class="inlay"></span>' : u.fret === 12 ? '<span class="inlay"></span><span class="inlay"></span>' : '';
-      return `<li class="fret" id="fret-${u.fret}">
-        <div class="fret-wood" aria-hidden="true"><span class="fret-num">${u.fret}</span>${inl}${here.fret === u.fret ? '<span class="fret-here"></span>' : ''}${passed ? '<span class="fret-star">★</span>' : ''}</div>
-        <div class="fret-body">
-          <h2>${esc(u.title)}</h2><p class="genres">${u.genres.map((g) => GENRES[g]).join(', ')}</p>
-          <p class="goal">${acc(u.goal)}</p>
-          <ul class="sess">${u.sessions.map((s) => sessRow(s, here.code)).join('')}</ul>
-          <div class="check${passed ? ' passed' : ''}"><label class="chk"><input type="checkbox" data-check="${u.fret}"${passed ? ' checked' : ''}> Stage check${passed ? ' passed' : ''}</label><p>${acc(u.check)}</p></div>
+// ---------------------------------------------------------------- all spaces
+function screenSpaces() {
+  setNav('spaces');
+  const list = spacesOn();
+  const nx = nextNew(list);
+  const hereStage = (nx || list[0]).stage;
+  app.innerHTML = `<div class="path-head"><div><h1>Spaces</h1><p>Places to play, in twelve stages up the neck. Each space adds one new thing. Go in any order, stay as long as you like, and tick the ones you already know.</p></div></div>
+    <ol class="frets">${Object.keys(STAGES).map(Number).map((n) => {
+      const sp = list.filter((x) => x.stage === n);
+      if (!sp.length) return '';
+      const inl = [3, 5, 7, 9].includes(n) ? '<span class="inlay"></span>' : n === 12 ? '<span class="inlay"></span><span class="inlay"></span>' : '';
+      return `<li class="fret" id="stage-${n}">
+        <div class="fret-wood" aria-hidden="true"><span class="fret-num">${n}</span>${inl}${hereStage === n ? '<span class="fret-here"></span>' : ''}</div>
+        <div class="fret-body"><h2>${esc(STAGES[n])}</h2>
+          <ul class="sess spaces-list">${sp.map((x) => spaceRow(x, nx)).join('')}</ul>
         </div></li>`;
     }).join('')}</ol>`;
-  const f = $('.jump');
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const v = f.code.value.trim().replace(',', '.');
-    if (byCode(v)) location.hash = `#/s/${v}`;
-    else $('#jump-err').textContent = v ? `There’s no session ${v}. Codes run from 1.1 to 12.3.` : 'Type a session code, like 3.2.';
-  };
-  $$('[data-check]').forEach((cb) => { cb.onchange = () => { S.update((s) => { if (cb.checked) s.checks[cb.dataset.check] = Date.now(); else delete s.checks[cb.dataset.check]; }); screenPath(); document.getElementById(`fret-${cb.dataset.check}`)?.scrollIntoView({ block: 'center' }); }; });
-  document.getElementById(`fret-${here.fret}`)?.scrollIntoView({ block: 'center' });
+  $$('[data-known]').forEach((cb) => {
+    cb.onchange = () => {
+      const r = spaceRec(cb.dataset.known); r.known = cb.checked; S.save();
+      const li = cb.closest('li'); if (li) li.outerHTML = spaceRow(SPACE_BY_ID[cb.dataset.known], nextNew());
+      screenSpaces(); document.getElementById(`stage-${SPACE_BY_ID[cb.dataset.known].stage}`)?.scrollIntoView({ block: 'center' });
+    };
+  });
+  document.getElementById(`stage-${hereStage}`)?.scrollIntoView({ block: 'center' });
 }
-function sessRow(s, nextCodeNow) {
-  const r = S.get().sessions[s.code] || {};
-  const st = r.status;
-  const meta = r.plays ? `Played ${r.plays === 1 ? 'once' : `${r.plays} times`}, ${ago(r.last)}${st === 'again' ? '. Marked to repeat' : ''}${r.note ? `. Note: ${r.note}` : ''}` : st === 'started' ? `Started, at step ${(r.step || 0) + 1}` : esc(s.piece);
-  return `<li><a href="#/s/${s.code}"${s.code === nextCodeNow ? ' class="is-next"' : ''}><span class="mark ${st || ''}" aria-label="${st ? { done: 'Done', again: 'Repeat next time', started: 'Started' }[st] : 'Not started'}"></span><span class="code">${s.code}</span><span class="t">${esc(s.title)}${s.check ? ' <span class="muted">(stage check)</span>' : ''}</span><span class="g">${esc(GENRES[s.genre] || '')}</span><span class="meta">${acc(meta)}</span></a></li>`;
+function spaceRow(x, nx) {
+  const r = peekRec(x.id);
+  const state = r.known ? 'done' : isPlayed(x.id) ? 'started' : '';
+  const meta = r.known ? 'You know this one.' : isPlayed(x.id) ? `Played ${mins(r.sec)} min, ${ago(r.last)}.` : x.new;
+  return `<li><a href="#/space/${x.id}"${nx && nx.id === x.id ? ' class="is-next"' : ''}><span class="mark ${state}" aria-label="${r.known ? 'Known' : isPlayed(x.id) ? 'Played' : 'New'}"></span><span class="code">${x.stage}.${spaceIndex(x)}</span><span class="t">${acc(x.title)}</span><span class="g">${esc(GENRES[x.style] || '')}</span><span class="meta">${acc(meta)}</span></a>
+    <label class="chk know"><input type="checkbox" data-known="${x.id}"${r.known ? ' checked' : ''}> I know this</label></li>`;
 }
 
-// ---------------------------------------------------------------- session player (untimed)
-function screenSession(code, stepArg) {
-  setNav('path');
-  const s = byCode(code);
-  if (!s) { app.innerHTML = `${head('Session not found', `There’s no session ${esc(code)}.`)}<a class="btn" href="#/path">See all sessions</a>`; return; }
+// ---------------------------------------------------------------- one space
+function screenSpace(id) {
+  setNav('spaces');
+  const sp = SPACE_BY_ID[id];
+  if (!sp) { location.hash = '#/spaces'; return; }
   const st = S.get();
-  const rec = st.sessions[code] || (st.sessions[code] = { plays: 0 });
-  if (!rec.status) rec.status = 'started';
-  rec.opened = Date.now();
-  if (sessionClock.code !== code) sessionClock = { code, t0: Date.now() };
-  S.save();
-  let i = Number.isFinite(stepArg) ? stepArg : (rec.status === 'started' ? rec.step || 0 : 0);
-  i = Math.max(0, Math.min(s.steps.length - 1, i));
-  const seen = new Set(rec.seen || []);
-  app.innerHTML = `<section class="session">
-    <header class="s-head">
-      <div class="crumbs"><a href="#/path">All sessions</a><a href="#/">Home</a></div>
-      <div class="s-title"><span class="code">${s.code}</span><h1>${esc(s.title)}</h1></div>
-      <p class="s-piece"><span class="genre">${esc(GENRES[s.genre] || '')}.</span> ${acc(s.piece)}</p>
-      <p class="s-why">${acc(s.why)}</p>
+  const rec = spaceRec(id);
+  const list = spacesOn(st);
+  const i = list.indexOf(sp);
+  const prev = i > 0 ? list[i - 1] : null;
+  const next = i >= 0 && i < list.length - 1 ? list[i + 1] : null;
+  const on = stylesOn(st);
+  const songs = sp.songs.map((s) => SONGS.find((x) => x.id === s)).filter((s) => s && on(s.genre));
+  app.innerHTML = `<section class="space">
+    <header class="sp-head">
+      <div class="crumbs"><a href="#/spaces">All spaces</a><a href="#/">Home</a></div>
+      <p class="sp-stage">Stage ${sp.stage}: ${esc(STAGES[sp.stage])}</p>
+      <h1>${acc(sp.title)}</h1>
+      <p class="sp-new">${acc(sp.new)}</p>
+      <div class="sp-acts"><button class="btn small ghost" type="button" data-a="why" aria-expanded="false" aria-controls="sp-why">Why?</button>
+        <label class="chk"><input type="checkbox" class="sp-known"${rec.known ? ' checked' : ''}> I know this one</label></div>
+      <div class="sp-why" id="sp-why" hidden><p>${acc(sp.why)}</p></div>
     </header>
-    <nav class="steps-nav" aria-label="Steps in this session">${s.steps.map((stp, n) => `<button type="button" data-step="${n}"><span class="n">${n + 1}</span>${esc(stp.title)}</button>`).join('')}</nav>
-    <div class="s-body">
-      <aside class="s-do" aria-live="polite"></aside>
-      <div class="s-stage"></div>
-    </div>
-    <p class="keys-hint">Keys: <kbd>Space</kbd> play or stop, <kbd>→</kbd> next, <kbd>←</kbd> back. A page-turner pedal works too.</p>
-  </section>
-  <footer class="s-foot"><div class="inner"><button class="btn" type="button" data-a="prev">Back</button><span class="pos"></span><button class="btn primary" type="button" data-a="next">Next step</button></div></footer>`;
-  const draw = (n) => {
-    if (current && current.engine) { try { current.engine.stop(); } catch (e) { /* ignore */ } }
-    i = n; rec.step = n; seen.add(n); rec.seen = [...seen]; S.save();
-    const stp = s.steps[i];
-    $$('[data-step]').forEach((b) => { const k = +b.dataset.step; b.toggleAttribute('aria-current', k === i); if (k === i) b.setAttribute('aria-current', 'step'); b.classList.toggle('seen', seen.has(k) && k !== i); });
-    $('.s-do').innerHTML = `<p class="kind">Step ${i + 1} of ${s.steps.length}: ${esc(STEP_LABEL[stp.type] || '')}</p><h2>${acc(stp.title)}</h2><ol class="do">${stp.do.map((t) => `<li>${acc(t)}</li>`).join('')}</ol>`;
-    const stage = $('.s-stage');
-    const engine = makeEngine(stage, stp, engineCtx({
-      requestNext: () => go(1),
-      getNote: () => rec.draft || '',
-      setNote: (t) => { rec.draft = t; S.save(); },
-    }));
-    engine.mount();
-    current = { engine, awake: true, next: () => go(1), prev: () => go(-1), cleanup: () => keepAwake(false) };
-    keepAwake(true);
-    $('.s-foot .pos').textContent = `Step ${i + 1} of ${s.steps.length}`;
-    $('.s-foot [data-a=prev]').disabled = i === 0;
-    $('.s-foot [data-a=next]').textContent = i === s.steps.length - 1 ? 'Finish session' : 'Next step';
-    $('.steps-nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    ${sp.mystery ? '' : `<div class="controls sp-controls">
+      <label class="field"><span>Backing</span><select class="sp-src"><option value="x:space">This space’s loop</option>${songs.length ? `<optgroup label="Songs with this sound">${songs.map((s) => `<option value="s:${s.id}">${esc(songTitle(s))}</option>`).join('')}</optgroup>` : ''}</select></label>
+      <label class="field"><span>Key</span><select class="sp-key"></select></label>
+    </div>`}
+    <div class="stage"></div>
+    <nav class="sp-nav" aria-label="Other spaces">${prev ? `<a class="btn ghost" href="#/space/${prev.id}">‹ ${acc(prev.title)}</a>` : '<span></span>'}${next ? `<a class="btn" href="#/space/${next.id}">Next: ${acc(next.title)} ›</a>` : ''}</nav>
+  </section>`;
+  $('[data-a=why]').onclick = (e) => { const w = $('#sp-why'); w.hidden = !w.hidden; e.currentTarget.setAttribute('aria-expanded', String(!w.hidden)); };
+  $('.sp-known').onchange = (e) => { rec.known = e.target.checked; S.save(); toast(e.target.checked ? 'Ticked. It won’t be suggested as new.' : 'Unticked.'); };
+  const $src = $('.sp-src'), $key = $('.sp-key');
+  if ($src && rec.src && [...$src.options].some((o) => o.value === rec.src)) $src.value = rec.src;
+  const fillKeys = (k) => {
+    const keys = [...M.KEYS];
+    if (!keys.includes(k)) keys.splice(keys.findIndex((x) => M.keyOf(x).tonic.pc === M.keyOf(k).tonic.pc), 1, k);
+    $key.innerHTML = keys.map((x) => `<option${x === k ? ' selected' : ''}>${x}</option>`).join('');
   };
-  const go = (d) => {
-    const n = i + d;
-    if (n < 0) return;
-    if (n >= s.steps.length) { location.hash = `#/s/${code}/done`; return; }
-    draw(n);
-    window.scrollTo({ top: Math.min(window.scrollY, $('.steps-nav').offsetTop - 70) });
-  };
-  $$('[data-step]').forEach((b) => { b.onclick = () => draw(+b.dataset.step); });
-  $('.s-foot [data-a=prev]').onclick = () => go(-1);
-  $('.s-foot [data-a=next]').onclick = () => go(1);
-  draw(i);
-}
-
-function screenDone(code) {
-  setNav('path');
-  const s = byCode(code);
-  if (!s) { location.hash = '#/path'; return; }
-  const st = S.get();
-  const rec = st.sessions[code] || (st.sessions[code] = { plays: 0 });
-  const nx = nextCode(code);
-  const nxs = nx ? byCode(nx) : null;
-  app.innerHTML = `<form class="done" novalidate>
-    <h1>${s.code} done</h1>
-    <p>Where do you want to pick up next time?</p>
-    <div class="choices">
-      ${nxs ? `<label class="choice"><input type="radio" name="next" value="next" checked><span><b>Go on to ${nxs.code}: ${esc(nxs.title)}</b><span>${esc(GENRES[nxs.genre] || '')}. ${acc(nxs.piece)}</span></span></label>` : ''}
-      <label class="choice"><input type="radio" name="next" value="again"${nxs ? '' : ' checked'}><span><b>Repeat ${s.code} next time</b><span>Repeating is normal. The pieces get better the second time round.</span></span></label>
-    </div>
-    ${s.check ? `<div class="check"><label class="chk"><input type="checkbox" name="check"${st.checks[s.fret] ? ' checked' : ''}> Stage check for fret ${s.fret}: tick it if this is true now</label><p>${acc(s.unit.check)}</p></div>` : ''}
-    <label class="field"><span>Note for next time (optional)</span><textarea name="note" rows="3" placeholder="Like: the hammer-on is still sloppy; start at the triad step">${esc(rec.draft || '')}</textarea></label>
-    <div class="actions"><button class="btn primary big" type="submit">Save and finish</button><a class="btn" href="#/s/${s.code}">Back to the session</a></div>
-  </form>`;
-  $('.done').onsubmit = (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const choice = f.next.value || 'again';
-    const note = f.note.value.trim();
-    const mins = sessionClock.code === code ? Math.min(60, Math.max(1, Math.round((Date.now() - sessionClock.t0) / 60000))) : 20;
-    S.update((x) => {
-      const r = x.sessions[code] || (x.sessions[code] = {});
-      r.plays = (r.plays || 0) + 1; r.last = Date.now(); r.status = choice === 'again' ? 'again' : 'done'; r.note = note; r.step = 0; r.draft = '';
-      x.next = { code: choice === 'again' || !nx ? code : nx, note };
-      x.log.push({ at: Date.now(), code, min: mins, rating: choice, note });
-      if (x.log.length > 1000) x.log = x.log.slice(-1000);
-      if (f.check && f.check.checked) x.checks[s.fret] = Date.now();
-      else if (f.check && !f.check.checked) delete x.checks[s.fret];
-      S.addMinutes(mins);
+  const baseStep = () => ({
+    name: sp.title, key: sp.key, minor: !!sp.minor, bpm: sp.bpm, groove: sp.groove, genre: sp.style,
+    sections: [{ name: null, prog: sp.loop }], palette: sp.palette,
+  });
+  const mount = () => {
+    let step;
+    if (sp.mystery) {
+      const m = pick(MYSTERY_LOOPS);
+      step = { ...baseStep(), key: pick(M.KEYS.filter((k) => k !== rec.lastMystery)), minor: m.minor, sections: [{ name: null, prog: m.loop }], palette: m.palette, scale: m.scale, groove: m.groove || sp.groove };
+      rec.lastMystery = step.key;
+    } else if ($src.value.startsWith('s:')) {
+      const s = loopStep($src.value, st).step;
+      step = { ...s, key: $key.value, sections: s.sections };
+    } else step = { ...baseStep(), key: $key.value };
+    const pstep = {
+      ...step, family: rec.family || sp.family, zone: sp.zone, mode: sp.mode, climb: sp.climb, ideas: sp.ideas,
+      scale: step.follow || sp.follow ? (step.scale || sp.scale) : sp.scale, follow: !!(sp.follow || step.follow),
+      area: sp.area, pedal: sp.pedal, mystery: sp.mystery,
+    };
+    mountTool($('.stage'), PlaygroundEngine, pstep, {
+      onChange: (e) => { rec.family = e.family !== sp.family ? e.family : undefined; S.save(); },
+      onView: (v) => { S.get().settings.pg = v; S.save(); },
     });
-    S.askPersist();
-    sessionClock = { code: null, t0: 0 };
-    A.chime('done');
-    location.hash = '#/';
-    setTimeout(() => toast(`Saved. Next up: ${S.get().next.code}.`), 50);
   };
+  if ($src) {
+    const keyFor = () => ($src.value.startsWith('s:') ? loopStep($src.value, st).step.key : sp.key);
+    fillKeys(rec.src === $src.value && rec.key ? rec.key : keyFor());
+    $src.onchange = () => { rec.src = $src.value; rec.key = keyFor(); fillKeys(rec.key); S.save(); mount(); };
+    $key.onchange = () => { rec.src = $src.value; rec.key = $key.value; S.save(); mount(); };
+  }
+  mount();
+  // Time in a space counts while the band is playing.
+  let counted = false;
+  clearInterval(spaceTick);
+  spaceTick = setInterval(() => {
+    const e = current && current.engine;
+    if (!e || !e.running) return;
+    rec.sec = (rec.sec || 0) + 5; rec.last = Date.now();
+    if (!counted) { counted = true; rec.plays = (rec.plays || 0) + 1; }
+    S.addMinutes(5 / 60);
+    S.save();
+  }, 5000);
 }
 
 // ---------------------------------------------------------------- tools
@@ -280,7 +275,7 @@ function screenTools() {
     <li><a href="#/riffs"><b>Riffs and licks</b><span>Tab with playback, in any key, slowed down or sped up.</span></a></li>
     <li><a href="#/find"><b>Note finder</b><span>Find notes on a string, or chord tones inside a shape. Listens through the mic.</span></a></li>
     <li><a href="#/tuner"><b>Tuner</b><span>Uses the microphone.</span></a></li>
-    <li><a href="#/songs"><b>Songs</b><span>Write charts as numbers and play them in any key, with any shapes.</span></a></li>
+    <li><a href="#/songs"><b>Your charts</b><span>Write songs as numbers and play them in any key, with any shapes.</span></a></li>
   </ul>`;
 }
 
@@ -512,13 +507,11 @@ function screenSongs() {
   setNav('tools');
   const st = S.get();
   const charts = [...st.charts].sort((a, b) => b.updated - a.updated);
-  app.innerHTML = `${head('Songs', 'Charts written as numbers, so they work in any key and with any shapes. Your piece is the one sessions 12.1 to 12.3 use.')}
+  app.innerHTML = `${head('Your charts', 'Write a song as numbers (1, 4, 5, 6m) and play it in any key, with any chord shapes. Your charts also show up as backings in Jam.')}
     <p><a class="btn primary" href="#/songs/edit/new">New chart</a></p>
-    ${charts.length ? `<ul class="list-plain">${charts.map((c) => `<li><div><span class="title">${esc(c.title)}</span>${c.id === st.songId ? ' <span class="muted">(your piece)</span>' : ''}<br><span class="muted">Key of ${acc(c.key)}${c.minor ? ' minor' : ''}, ${c.bpm} bpm. ${c.sections.map((s) => `${esc(s.name)}: ${acc(s.prog)}`).join('. ')}</span></div>
-      <div class="row"><a class="btn" href="#/songs/play/${c.id}">Play</a><a class="btn ghost" href="#/songs/edit/${c.id}">Edit</a>${c.id !== st.songId ? `<button class="btn ghost" type="button" data-song="${c.id}">Make it my piece</button>` : ''}<button class="btn ghost danger" type="button" data-del="${c.id}">Delete</button></div></li>`).join('')}</ul>`
-      : '<p class="muted">No charts yet. Write one here, or in session 12.1.</p>'}
-    ${st.phrases.length ? `<h2 style="margin-top:28px;font:700 28px/1 var(--display)">Phrases you saved</h2><ul class="list-plain">${st.phrases.slice().reverse().map((p) => `<li><span><b>${acc(p.notes)}</b> <span class="muted">in ${acc(p.key)}, ${esc((M.SCALES[p.scale] || {}).name || '')}, ${ago(p.at)}</span></span></li>`).join('')}</ul>` : ''}`;
-  $$('[data-song]').forEach((b) => { b.onclick = () => { S.update((x) => { x.songId = b.dataset.song; }); screenSongs(); toast('That’s your piece now.'); }; });
+    ${charts.length ? `<ul class="list-plain">${charts.map((c) => `<li><div><span class="title">${esc(c.title)}</span><br><span class="muted">Key of ${acc(c.key)}${c.minor ? ' minor' : ''}, ${c.bpm} bpm. ${c.sections.map((x) => `${esc(x.name)}: ${acc(x.prog)}`).join('. ')}</span></div>
+      <div class="row"><a class="btn" href="#/songs/play/${c.id}">Play</a><a class="btn ghost" href="#/songs/edit/${c.id}">Edit</a><button class="btn ghost danger" type="button" data-del="${c.id}">Delete</button></div></li>`).join('')}</ul>`
+      : '<p class="muted">No charts yet.</p>'}`;
   $$('[data-del]').forEach((b) => {
     b.onclick = () => {
       if (b.dataset.armed) { S.update((x) => { x.charts = x.charts.filter((c) => c.id !== b.dataset.del); if (x.songId === b.dataset.del) x.songId = null; }); screenSongs(); toast('Chart deleted.'); }
@@ -531,23 +524,22 @@ function screenSongEdit(id) {
   const st = S.get();
   const chart = id === 'new' ? newChart() : st.charts.find((c) => c.id === id);
   if (!chart) { location.hash = '#/songs'; return; }
-  app.innerHTML = `${head(id === 'new' ? 'New chart' : 'Edit chart')}<div class="ed"></div><p><a href="#/songs">Back to Songs</a></p>`;
-  chartEditor($('.ed'), chart, { onSave: (c) => { engineCtx().onChartSaved(c, !S.get().songId); location.hash = `#/songs/play/${c.id}`; } });
+  app.innerHTML = `${head(id === 'new' ? 'New chart' : 'Edit chart')}<div class="ed"></div><p><a href="#/songs">Back to your charts</a></p>`;
+  chartEditor($('.ed'), chart, { onSave: (c) => { engineCtx().onChartSaved(c, false); location.hash = `#/songs/play/${c.id}`; } });
 }
 function screenSongPlay(id) {
   setNav('tools');
   const st = S.get();
   const chart = st.charts.find((c) => c.id === id);
   if (!chart) { location.hash = '#/songs'; return; }
-  const t = toolState('songplay', { family: chart.family || 'triadTop', zone: 6 });
   app.innerHTML = `${head(chart.title, `Key of ${acc(chart.key)}${chart.minor ? ' minor' : ''}. <a href="#/songs/edit/${chart.id}">Edit the chart</a>`)}
-    <div class="controls">${sel('p-key', 'Key', keyOpts(), chart.key)}${sel('p-fam', 'Shapes', famOpts(), chart.family || t.family)}${sel('p-zone', 'Around fret', [[3, '3'], [5, '5'], [7, '7'], [9, '9'], [12, '12']], t.zone)}</div>
+    <div class="controls">${sel('p-key', 'Key', keyOpts(), chart.key)}</div>
     <div class="stage"></div>`;
   const mount = () => {
-    t.family = $('.p-fam').value; t.zone = +$('.p-zone').value; S.save();
-    mountTool($('.stage'), PlayEngine, { type: 'play', source: 'chart', family: t.family, zone: t.zone }, { chart: { ...chart, key: $('.p-key').value, family: t.family } });
+    const { step } = loopStep(`c:${chart.id}`, st);
+    mountTool($('.stage'), PlaygroundEngine, { ...step, key: $('.p-key').value, family: chart.family || 'triadTop' }, { onView: (v) => { S.get().settings.pg = v; S.save(); } });
   };
-  $$('.controls select').forEach((s) => { s.onchange = mount; });
+  $('.p-key').onchange = mount;
   mount();
 }
 
@@ -632,9 +624,8 @@ function route() {
   window.scrollTo(0, 0);
   const [a, b, c] = parts;
   if (!a) screenHome();
-  else if (a === 'path') screenPath();
-  else if (a === 's' && b && c === 'done') screenDone(b);
-  else if (a === 's' && b) screenSession(b, c != null ? Number(c) : undefined);
+  else if (a === 'spaces' || a === 'path' || a === 's') screenSpaces();
+  else if (a === 'space' && b) screenSpace(b);
   else if (a === 'jam') screenJam();
   else if (a === 'tools') screenTools();
   else if (a === 'shapes') screenShapes();
