@@ -12,6 +12,7 @@ Play your way around the guitar neck: movable chord shapes, scales that fit, and
 - **Change the chord order.** Tap a bar, then a chord, to rebuild the loop, shuffle it, or get a new order each time round. All the chords on the pads belong to the key, so any order sounds right.
 - **Scales that fit.** The scale menu is grouped by how well each scale fits the backing, with a line on its sound and where it rubs.
 - **Jam:** 14 backing loops and 99 well-known songs (chords only) in any key, with Latin and bossa nova grooves alongside rock, shuffle, swing and funk.
+- **Listen to a song:** play any song near your phone (or pick a song file, or on a computer share another browser tab) and the app works out its key, tempo and chords, then opens them as a space with the shapes and scales that fit. It can mishear, so the key can be switched and any chord changed with a tap; save the result to your songs to find it in Jam.
 - **Tools:** Shapes (every place a chord can be played), Neck map, Riffs and licks (tab with playback in any key), Note finder (listens through the mic), Tuner, and your own charts written as numbers.
 - **Styles:** switch styles on and off in Settings. Metal is off by default.
 - Works offline once installed (Add to Home Screen). Progress saves in the browser; a progress code or backup file moves it to another device.
@@ -31,6 +32,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 node tests/music.test.mjs     # theory, voicings, scale boxes, scale fits, tab parsing
 node tests/spaces.test.mjs --report   # every space: chords, shapes, scales and songs fit
 node tests/songs.test.mjs     # songs parse and voice; riffs fit their scales and transpose cleanly
+node tests/listen.test.mjs --report   # the listening engine on all 99 songs, played by a synthesized band through a "phone"
 ```
 
 - `js/music.js`: keys, Nashville numbers, chord voicings (barre, open and movable grips), scale positions, tab parsing
@@ -40,5 +42,6 @@ node tests/songs.test.mjs     # songs parse and voice; riffs fit their scales an
 - `js/engines.js`: the band, riffs, scale maps, the note finder and the chart editor
 - `js/ideas.js`: the one-line ideas behind the Idea button
 - `js/audio.js`: grooves, bass, comping, plucked-string synth, speech; `js/pitch.js`: microphone pitch detection
+- `js/listen.js`: hearing a song: tuning, beats, chords (a hidden Markov model over chroma), key, the repeating loop; `js/capture-worklet.js` records the microphone or a tab
 
 All riffs and licks are original. Fonts: Big Shoulders and Atkinson Hyperlegible Next (SIL Open Font License); flat and sharp signs subset from DejaVu Sans.

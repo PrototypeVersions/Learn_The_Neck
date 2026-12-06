@@ -3,11 +3,12 @@ import * as M from './music.js';
 import * as A from './audio.js';
 import * as S from './store.js';
 import { SPACES, STAGES, SPACE_BY_ID, MYSTERY_LOOPS } from './spaces.js';
-import { LOOPS, SONGS, RIFFS, GENRES } from './songs.js';
+import { LOOPS, SONGS, RIFFS, GENRES, GROOVES } from './songs.js';
 import { chartEditor, newChart, MapEngine, RiffEngine, FindEngine, loopOptions, loopStep, stylesOn, songTitle } from './engines.js';
 import { PlaygroundEngine } from './playground.js';
 import { neckSVG } from './diagram.js';
 import { Listener } from './pitch.js';
+import { analyse, quickChord, frameSize, Capture, decodeFile, loopProg, chordToken, keyName as heardKey, chordName as heardChord } from './listen.js';
 import { $, $$, esc, acc, chordCard, toast, ago, download, copyText, pick } from './ui.js';
 
 const app = $('#app');
@@ -24,6 +25,7 @@ function applySettings() {
 }
 function stopCurrent() {
   clearInterval(spaceTick); spaceTick = 0;
+  stopListening();
   if (current) {
     try { current.engine && current.engine.stop(); } catch (e) { /* ignore */ }
     try { current.cleanup && current.cleanup(); } catch (e) { /* ignore */ }
@@ -264,11 +266,202 @@ function screenSpace(id) {
   }, 5000);
 }
 
+// ---------------------------------------------------------------- listen
+// Play a song near the phone (or pick a song file, or on a computer share another tab): the app works out
+// the key, tempo and chords, and opens them as a space with the shapes and scales that fit.
+let heardLast = null; // the last song heard, kept while the app is open: { r, key, groove, name }
+let listening = null; // { cap, timer } while recording
+function stopListening() {
+  if (!listening) return;
+  clearInterval(listening.timer);
+  try { listening.cap.stop(); } catch (e) { /* ignore */ }
+  listening = null;
+  keepAwake(false);
+}
+const HOME_CHORDS = { maj: ['1', '2m', '3m', '4', '5', '6m'], min: ['1m', '♭3', '4m', '5m', '♭6', '♭7'] };
+const sameKey = (a, b) => a.tonic === b.tonic && a.minor === b.minor;
+const keyWords = (k) => `${heardKey(k)}${k.minor ? ' minor' : ''}`;
+const clampBpm = (b) => Math.max(50, Math.min(200, Math.round(b)));
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function screenListen() {
+  setNav('tools');
+  const micOK = Capture.micOK(), tabOK = Capture.tabOK();
+  app.innerHTML = `<section class="listen">
+    ${head('Listen to a song', 'Play a song and I’ll work out its key, its chords and the scales that fit, ready to play along with.')}
+    <div class="ls-start">
+      <div class="ls-acts">
+        ${micOK ? '<button class="btn primary big" type="button" data-a="mic">Listen</button>' : ''}
+        ${tabOK ? '<button class="btn big" type="button" data-a="tab">Listen to another tab</button>' : ''}
+        <label class="btn big ghost ls-file">Use a song file<input type="file" accept="audio/*"></label>
+      </div>
+      ${micOK ? '' : '<p class="note">This browser can’t use the microphone here, but a song file works.</p>'}
+      <ul class="ls-tips">
+        <li>Play the song from another device or a speaker, near your phone.</li>
+        <li>Let it run until the part you want has come round twice: usually half a minute to a minute, longer for a slow blues.</li>
+        <li>Keep the guitar quiet while it listens.</li>
+      </ul>
+    </div>
+    <div class="ls-live" hidden>
+      <p class="ls-now" aria-live="polite">Listening</p>
+      <div class="ls-meter" aria-hidden="true"><i></i></div>
+      <p class="ls-hint"></p>
+      <p class="ls-heard"></p>
+      <div class="ls-acts"><button class="btn primary big" type="button" data-a="done">Done</button><button class="btn ghost" type="button" data-a="cancel">Cancel</button></div>
+    </div>
+    <div class="ls-result" hidden></div>
+  </section>`;
+  const $start = $('.ls-start'), $live = $('.ls-live'), $res = $('.ls-result');
+  const show = (which) => { $start.hidden = which !== 'start'; $live.hidden = which !== 'live'; $res.hidden = which !== 'result'; };
+
+  const renderResult = (r) => {
+    show('result');
+    if (!r.ok) {
+      const why = {
+        short: 'That was too short to go on. Let it play for at least 15 seconds.',
+        quiet: 'I couldn’t hear anything. Check the volume, and that this site may use the microphone.',
+        nochords: 'I couldn’t make out any chords. Try a part where the band is playing chords, not just drums or talking.',
+        file: 'I couldn’t read that file. Try an MP3, M4A or WAV.',
+      }[r.reason] || 'Something went wrong working that out. Try again.';
+      $res.innerHTML = `<p class="ls-msg">${why}</p><div class="ls-acts"><button class="btn primary" type="button" data-a="again">Listen again</button></div>`;
+      $('[data-a=again]', $res).onclick = () => show('start');
+      return;
+    }
+    const h = heardLast;
+    const keys = [r.key, ...r.keyAlts];
+    const st = S.get();
+    const feels = Object.entries(GROOVES).filter(([g]) => g !== 'none' && (g !== 'metal' || stylesOn(st)('metal')));
+    $res.innerHTML = `
+      <p class="ls-summary"><b>Key of ${acc(keyWords(r.key))}</b>, about ${clampBpm(r.bpm)} beats a minute. ${r.clear ? 'The chords came through clearly.' : 'Some of it was hard to make out, so check the chords by ear: tap a bar in the loop, then a chord, to change it.'}</p>
+      <div class="controls ls-controls">
+        <label class="field"><span>Key</span><select class="ls-key">${keys.map((k, i) => `<option value="${i}"${sameKey(k, h.key) ? ' selected' : ''}>${acc(keyWords(k))}${i === 0 ? ' (what I heard)' : ''}</option>`).join('')}</select></label>
+        ${sel('ls-feel', 'Feel', feels, h.groove)}
+      </div>
+      <p class="note muted">If another key feels more like home, pick it: the chords stay the same, but the numbers and the scales count from there.</p>
+      <div class="stage"></div>
+      <div class="ls-save">
+        <label class="field"><span>Name</span><input class="ls-name" value="${esc(h.name)}" maxlength="80"></label>
+        <button class="btn" type="button" data-a="save">Save to my songs</button>
+        <button class="btn ghost" type="button" data-a="again">Listen again</button>
+      </div>`;
+    const mount = () => {
+      const k = h.key;
+      const palette = [...new Set([...r.heard.map((ch) => chordToken(ch, k)), ...HOME_CHORDS[k.minor ? 'min' : 'maj']])].slice(0, 10);
+      // Shapes: the ones picked here last time, or shells when the song is full of 7th chords.
+      const sevenths = r.loop.some((bar) => bar.some((ch) => ch.q !== 'maj' && ch.q !== 'min'));
+      const fam = toolState('listen', {}).family || (sevenths ? 'shell' : 'triadTop');
+      mountTool($('.stage', $res), PlaygroundEngine, {
+        name: h.name, key: heardKey(k), minor: k.minor, bpm: clampBpm(r.bpm), groove: h.groove, genre: 'rock',
+        sections: [{ name: null, prog: loopProg(r.loop, k) }], palette, family: fam, mode: 'solo',
+      }, {
+        onChange: (e) => { if (e && e.family && e.family !== fam) { toolState('listen', {}).family = e.family; S.save(); } },
+        onView: (v) => { S.get().settings.pg = v; S.save(); },
+      });
+    };
+    $('.ls-key', $res).onchange = (e) => { h.key = keys[+e.target.value]; mount(); };
+    $('.ls-feel', $res).onchange = (e) => { h.groove = e.target.value; mount(); };
+    $('.ls-name', $res).oninput = (e) => { h.name = e.target.value; };
+    $('[data-a=again]', $res).onclick = () => { stopCurrent(); show('start'); };
+    $('[data-a=save]', $res).onclick = () => {
+      const eng = current && current.engine;
+      const bars = eng && eng.bars;
+      const prog = bars && bars.length
+        ? bars.map((b) => { const tk = String(b.c.src || M.numberText(b.c)).replace(/:.*$/, ''); return b.beats !== 4 ? `${tk}:${b.beats}` : tk; }).join(' ')
+        : loopProg(r.loop, h.key);
+      const chart = newChart({ title: h.name.trim() || 'Song I heard', key: heardKey(h.key), minor: h.key.minor, bpm: clampBpm(r.bpm), groove: h.groove, family: (eng && eng.family) || 'triadTop', sections: [{ name: 'Loop', prog }] });
+      S.get().charts.unshift(chart);
+      S.save();
+      toast('Saved. It’s in your songs, and in Jam under “Your charts”.', 3600);
+    };
+    mount();
+  };
+
+  const work = (samples, sr) => {
+    show('result');
+    $res.innerHTML = '<p class="ls-working">Working it out…</p>';
+    setTimeout(() => {
+      let r;
+      try { r = analyse(samples, sr); } catch (e) { r = { ok: false, reason: 'error' }; }
+      if (r.ok) heardLast = { r, key: r.key, groove: r.bpm < 72 ? 'ballad' : 'rock', name: 'Song I heard' };
+      if (!$res.isConnected) return;
+      renderResult(r);
+    }, 60);
+  };
+  const finish = () => {
+    if (!listening) return;
+    const cap = listening.cap, samples = cap.samples(), sr = cap.sr;
+    stopListening();
+    work(samples, sr);
+  };
+  const begin = async (kind) => {
+    stopCurrent();
+    const ctx = A.ensureAudio();
+    if (!ctx) { toast('There’s no audio on this device.'); return; }
+    const cap = new Capture(ctx, null);
+    try { await cap.start(kind); } catch (e) {
+      const msg = e && e.code === 'notabaudio' ? 'That tab’s sound wasn’t shared. Try again and turn on “Share tab audio” when you pick the tab.'
+        : e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? (kind === 'tab' ? 'No tab was shared.' : 'The microphone is blocked for this site. Allow it in your browser’s settings, then try again.')
+          : e && e.name === 'NotFoundError' ? 'I couldn’t find a microphone.' : 'I couldn’t start listening.';
+      toast(msg, 5000);
+      return;
+    }
+    listening = { cap, timer: 0 };
+    keepAwake(true);
+    show('live');
+    const t0 = performance.now(), heard = new Map();
+    let shown = null, last = null, quietFrom = 0;
+    const $now = $('.ls-now'), $meter = $('.ls-meter i'), $hint = $('.ls-hint'), $heard = $('.ls-heard');
+    $now.textContent = 'Listening';
+    $heard.innerHTML = '';
+    listening.timer = setInterval(() => {
+      if (!listening || listening.cap !== cap || !$now.isConnected) return;
+      const secs = (performance.now() - t0) / 1000;
+      const tail = cap.tail(Math.round(cap.sr * 0.4));
+      let rms = 0;
+      for (const v of tail) rms += v * v;
+      rms = Math.sqrt(rms / (tail.length || 1));
+      const level = Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-9) + 60) / 50));
+      $meter.style.width = `${Math.round(level * 100)}%`;
+      if (level < 0.15) quietFrom = quietFrom || secs; else quietFrom = 0;
+      const q = level >= 0.15 ? quickChord(cap.tail(frameSize(cap.sr)), cap.sr) : null;
+      const c = q ? q.c : null;
+      if (c != null && c === last) { shown = c; heard.set(c, (heard.get(c) || 0) + 0.3); }
+      last = c;
+      $now.textContent = shown != null ? heardChord(shown) : 'Listening';
+      const chips = [...heard.entries()].filter(([, t]) => t >= 1.5).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([x]) => `<span>${acc(heardChord(x))}</span>`).join('');
+      $heard.innerHTML = chips ? `Heard so far ${chips}` : '';
+      $hint.textContent = quietFrom && secs - quietFrom > 3 ? 'I can barely hear it. Turn it up or bring the phone closer.'
+        : secs < 12 ? `${mmss(secs)}. Keep it playing.`
+          : secs < 40 ? `${mmss(secs)}. Let the part come round twice, then tap Done.`
+            : `${mmss(secs)}. Tap Done whenever you’re ready.`;
+      if (secs >= 150) finish();
+    }, 300);
+    cap.ended.then(() => { if (listening && listening.cap === cap) finish(); });
+  };
+
+  const $mic = $('[data-a=mic]'), $tab = $('[data-a=tab]');
+  if ($mic) $mic.onclick = () => begin('mic');
+  if ($tab) $tab.onclick = () => begin('tab');
+  $('[data-a=done]').onclick = finish;
+  $('[data-a=cancel]').onclick = () => { stopListening(); show('start'); };
+  $('.ls-file input').onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    stopCurrent();
+    const ctx = A.ensureAudio();
+    show('result');
+    $res.innerHTML = '<p class="ls-working">Reading the song…</p>';
+    try { const { samples, sr } = await decodeFile(ctx, f); work(samples, sr); } catch (err) { renderResult({ ok: false, reason: 'file' }); }
+  };
+  if (heardLast) renderResult(heardLast.r); else show('start');
+}
+
 // ---------------------------------------------------------------- tools
 function screenTools() {
   setNav('tools');
   app.innerHTML = `${head('Tools', 'Everything from the spaces, free to use any time.')}
   <ul class="tools-list">
+    <li><a href="#/listen"><b>Listen to a song</b><span>Play any song and get its key, its chords and the scales that fit, ready to play along with.</span></a></li>
     <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
     <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck: power chords, triads, shells, 9ths and 13ths, drop-2s.</span></a></li>
     <li><a href="#/neck"><b>Neck map</b><span>Pentatonic boxes, modes and arpeggios across the neck, with playback.</span></a></li>
@@ -315,7 +508,7 @@ function screenJam() {
   const styles = Object.keys(GENRES).filter((g) => g !== 'any' && on(g));
   const t = toolState('jam', { genre: 'any', src: 'l:shuffleA', key: 'A', scales: {}, fams: {}, mode: 'solo', center: null });
   if (t.genre !== 'any' && !styles.includes(t.genre)) t.genre = 'any';
-  app.innerHTML = `${head('Jam', 'Pick a backing and a key, then play. Solo, play the chords, or take turns. Change the chord order below the neck.')}
+  app.innerHTML = `${head('Jam', 'Pick a backing and a key, then play. Solo, play the chords, or take turns. Change the chord order below the neck. Or <a href="#/listen">listen to a song</a> and play along with that.')}
     <div class="controls">
       ${sel('j-genre', 'Style', [['any', 'All my styles'], ...styles.map((g) => [g, GENRES[g]])], t.genre)}
       <label class="field"><span>Backing</span><select class="j-src"></select></label>
@@ -628,6 +821,7 @@ function route() {
   else if (a === 'space' && b) screenSpace(b);
   else if (a === 'jam') screenJam();
   else if (a === 'tools') screenTools();
+  else if (a === 'listen') screenListen();
   else if (a === 'shapes') screenShapes();
   else if (a === 'neck') screenNeck();
   else if (a === 'riffs') screenRiffs();
