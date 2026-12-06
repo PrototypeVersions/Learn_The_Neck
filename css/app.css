@@ -336,10 +336,6 @@ kbd { font: 600 13px/1 var(--text); border: 1.5px solid var(--rule); border-bott
 .jam-top { display: grid; grid-template-columns: minmax(120px, 190px) 1fr minmax(90px, 130px); gap: 18px; align-items: start; }
 .jam-info { display: grid; gap: 8px; align-content: start; }
 .scale-name { margin: 0; font-size: 17px; }
-.pedal { border: 1.5px solid var(--rule); border-radius: var(--r-md); padding: 10px 14px; background: var(--surface); }
-.pedal summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
-.pedal-steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
-.pedal-msg { margin-left: 4px; }
 @media (max-width: 700px) { .jam-top { grid-template-columns: minmax(110px, 150px) 1fr; } .jam-top .next-slot { display: none; } }
 
 /* riff tab */

@@ -1,5 +1,5 @@
 // Offline support: cache the app so it opens without a connection.
-const VERSION = 'ltn-v5';
+const VERSION = 'ltn-v6';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/audio.js', 'js/diagram.js', 'js/engines.js', 'js/ideas.js', 'js/music.js', 'js/pitch.js', 'js/playground.js', 'js/songs.js', 'js/spaces.js', 'js/store.js', 'js/ui.js',

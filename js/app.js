@@ -117,7 +117,7 @@ function screenHome() {
     <section class="tools" aria-labelledby="tl">
       <h2 id="tl">Tools</h2>
       <ul class="tools-list">
-        <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs. Solo, play the chords, or take turns. Works with your loop pedal.</span></a></li>
+        <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs. Solo, play the chords, or take turns.</span></a></li>
         <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck, in the shapes you choose.</span></a></li>
         <li><a href="#/neck"><b>Neck map</b><span>Scales and boxes across the whole neck.</span></a></li>
         <li><a href="#/riffs"><b>Riffs and licks</b><span>Original riffs as tab, in any key, at any speed.</span></a></li>
@@ -237,7 +237,7 @@ function screenSpace(id) {
     const pstep = {
       ...step, family: rec.family || sp.family, zone: sp.zone, mode: sp.mode, climb: sp.climb, ideas: sp.ideas,
       scale: step.follow || sp.follow ? (step.scale || sp.scale) : sp.scale, follow: !!(sp.follow || step.follow),
-      area: sp.area, pedal: sp.pedal, mystery: sp.mystery,
+      area: sp.area, mystery: sp.mystery,
     };
     mountTool($('.stage'), PlaygroundEngine, pstep, {
       onChange: (e) => { rec.family = e.family !== sp.family ? e.family : undefined; S.save(); },

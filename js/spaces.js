@@ -312,13 +312,6 @@ export const SPACES = [
     key: 'A', loop: '1 ♭7 4 1', palette: ROCK, family: 'triadTop', zone: 7, scale: 'minpent', area: { box: 1 }, mode: 'solo', groove: 'rock', bpm: 96, mystery: true,
     songs: [],
   },
-  {
-    id: 'pedal', stage: 12, style: 'rock', title: 'Your loop pedal',
-    new: 'Record your chords on your loop pedal, then solo over them.',
-    why: 'The app counts you in and plays drums while you record the chords on your pedal. Then it shows the scale and the chord notes over your own loop. If you drift, press Tap on 1 on the first beat of your loop.',
-    key: 'A', minor: true, loop: '1m ♭7 ♭6 ♭7', palette: MIN, family: 'triadTop', zone: 7, scale: 'minpent', area: { box: 1 }, mode: 'solo', groove: 'rock', bpm: 90, pedal: true,
-    songs: MINOR_SONGS,
-  },
 ];
 
 // The loops the mystery space picks from.

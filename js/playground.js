@@ -115,10 +115,6 @@ export class PlaygroundEngine extends PlayEngine {
     }
     super.schedule(n, t);
     this.skipCue = false;
-    if (this.recording && this.sched.phase === 'play' && this.sched.ev === 0 && this.sched.beat === 1 && this.pass > 0) {
-      this.recording = false;
-      this.clock.at(t, () => { const m = this.$('.pedal-msg'); if (m) m.textContent = 'Loop closed? Now solo over it.'; });
-    }
   }
   endPass() {
     if (this.dirty) this.upcoming = null;
@@ -292,14 +288,7 @@ export class PlaygroundEngine extends PlayEngine {
           </div>
         </div>
       </details>
-      <details class="pedal"${this.step.pedal ? ' open' : ''}><summary>Use my loop pedal</summary>
-        <ol class="pedal-steps">
-          <li>Press Record bars below. The app counts you in and plays drums only.</li>
-          <li>Start recording on your pedal right on bar 1, play the chords for <b class="bars-n"></b> bars, and close the loop on the next bar 1.</li>
-          <li>Solo over your loop. If the dots drift from your loop, press Tap on 1 on the first beat of your loop.</li>
-        </ol>
-        <div class="row"><button class="btn" type="button" data-a="record">Record bars</button><button class="btn ghost" type="button" data-a="tap">Tap on 1</button><span class="pedal-msg muted" role="status"></span></div>
-      </details></div>`;
+      </div>`;
     this.wire();
     const on = (sel, fn) => { const el = this.$(sel); if (el) el.onclick = fn; };
     on('[data-a=slower]', () => this.setBpm(this.bpm - 4));
@@ -334,8 +323,6 @@ export class PlaygroundEngine extends PlayEngine {
     on('[data-a=addbar]', () => { if (this.bars.length >= MAX_BARS) return; const src = this.bars[this.sel ?? this.bars.length - 1]; this.bars.splice((this.sel ?? this.bars.length - 1) + 1, 0, { c: src.c, beats: 4, section: null }); this.applyEdit(); });
     on('[data-a=delbar]', () => { if (this.bars.length <= 1) return; const i = this.sel ?? this.bars.length - 1; this.bars.splice(i, 1); this.sel = null; this.applyEdit(); });
     on('[data-a=reveal]', () => this.reveal());
-    on('[data-a=record]', () => this.recordMode());
-    on('[data-a=tap]', () => this.tap());
     this.renderAll();
   }
   saveView() { this.ctx.onView?.({ ...this.view }); this.renderAll(); }
@@ -376,7 +363,6 @@ export class PlaygroundEngine extends PlayEngine {
     if (am) am.disabled = this.areaIdx <= 0;
     if (ap) ap.disabled = this.areaIdx >= this.areas.length - 1;
     const fam = this.$('.fam-pick'); if (fam && fam.value !== this.family) fam.value = this.family;
-    const bn = this.$('.bars-n'); if (bn) bn.textContent = String(this.barCount());
     this.el.querySelector('.pg').dataset.role = this.roleAt();
   }
   renderScale() {
@@ -539,26 +525,4 @@ export class PlaygroundEngine extends PlayEngine {
   }
   // Long chords (a whole section on one chord) still show four beat dots: the bar you're in.
   renderBeats(total, lit) { super.renderBeats(Math.min(4, total), lit < 0 ? -1 : lit % 4); }
-  barCount() { return Math.ceil(this.events.reduce((a, e) => a + e.beats, 0) / 4); }
-  recordMode() {
-    this.parts.comp = false; this.parts.bass = false; this.parts.drums = true;
-    $$('[data-part]', this.el).forEach((cb) => { cb.checked = !!this.parts[cb.dataset.part]; });
-    if (this.running) this.stop();
-    this.mode = 'solo'; this.bandChords = false;
-    this.renderAll();
-    this.shown = 0;
-    this.$('.pedal-msg').textContent = 'Counting in. Start recording on bar 1.';
-    this.start();
-    this.recording = true;
-  }
-  tap() {
-    if (!this.running || !this.clock) { this.$('.pedal-msg').textContent = 'Press Play first, then tap on the first beat of your loop.'; return; }
-    // The tap is beat 1 of your loop, so the band carries on from beat 2.
-    const t = A.audioCtx().currentTime;
-    this.sched = { phase: 'play', left: 0, ev: 0, beat: 1 };
-    this.barBeat = 1;
-    this.clock.resync(t + this.clock.spb);
-    this.showEvent(0, this.events);
-    this.$('.pedal-msg').textContent = 'Synced to your loop.';
-  }
 }
