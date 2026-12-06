@@ -386,6 +386,7 @@ export class PlaygroundEngine extends PlayEngine {
     if (!bars) return;
     const playing = this.running && !this.dirty ? this.shown : -1;
     bars.innerHTML = this.bars.map((b, i) => `${b.section ? `<span class="sec-label">${esc(b.section)}</span>` : ''}<button type="button" class="bar${i === this.sel ? ' sel' : ''}${i === playing ? ' on' : ''}" data-bar="${i}" style="--span:${Math.min(2, (b.beats || 4) / 4)}" aria-pressed="${i === this.sel}" aria-label="Bar ${i + 1}: ${esc(M.chordName(k, b.c))}"><span class="bar-num">${M.numberHTML(b.c)}</span><span class="bar-name">${acc(M.chordName(k, b.c))}</span></button>`).join('');
+    bars.classList.toggle('has-part', this.bars.some((b) => (b.beats || 4) < 4));
     this.$('.pads').innerHTML = this.palette.map((c, i) => `<button type="button" class="pad" data-pad="${i}"><span class="bar-num">${M.numberHTML(c)}</span><span class="bar-name">${acc(M.chordName(k, c))}</span></button>`).join('');
     this.$('.loop-msg').textContent = this.sel != null ? `Bar ${this.sel + 1}: tap a chord below to put it there.` : this.dirty && this.running ? 'Your changes start next time round.' : this.mix ? 'A new order each time round. Watch the Next card.' : 'Tap a bar, then a chord, to change the order.';
     $$('[data-bar]', this.el).forEach((b) => { b.onclick = () => { const i = +b.dataset.bar; this.sel = this.sel === i ? null : i; this.renderLoop(); }; });
