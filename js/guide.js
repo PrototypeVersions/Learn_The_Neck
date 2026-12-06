@@ -76,7 +76,7 @@ export function guideHTML({ installHelp, songCount, spaceCount, stageCount }) {
 
   <section id="g-spaces"><h2>Spaces and stages</h2>
     <p>The ${spaceCount} spaces are spread over ${stageCount} stages, working up the neck. Each space gives you a key, chords that belong together, a scale that fits, a family of chord shapes, and songs with the same sound, and adds one new thing. The home screen suggests the next new space, or one you haven’t played for a while, and the little neck shows how far up you’ve got.</p>
-    <p>Spaces you make from a song or a sound go under <b>Spaces → Your song spaces</b>.</p>
+    <p>Spaces you make from a song or a sound go under <b>Spaces → Your song spaces</b>. Don’t like one? Open it and tap <b>Delete this space</b>, then tap again to confirm.</p>
   </section>
 
   <section id="g-jam"><h2>Jam and Listen</h2>

@@ -788,9 +788,21 @@ function screenSongPlay(id) {
   setNav(chart.from === 'code' ? 'spaces' : 'tools');
   const about = `${chart.artist ? `${esc(chart.artist)}. ` : ''}Key of ${acc(chart.key)}${chart.minor ? ' minor' : ''}, ${chart.bpm} bpm${chart.meter === 3 ? ', in 3/4' : ''}.${chart.note ? ` ${acc(esc(chart.note))}` : ''}`;
   app.innerHTML = `${head(chart.title, about)}
-    <p class="song-acts"><a class="btn small ghost" href="#/songs/edit/${chart.id}">Edit the chords</a><button class="btn small ghost" type="button" data-a="code">Copy the space code</button>${chart.from === 'code' ? '<a class="btn small ghost" href="#/paste">Paste another</a>' : ''}</p>
+    <p class="song-acts"><a class="btn small ghost" href="#/songs/edit/${chart.id}">Edit the chords</a><button class="btn small ghost" type="button" data-a="code">Copy the space code</button>${chart.from === 'code' ? '<a class="btn small ghost" href="#/paste">Paste another</a>' : ''}<button class="btn small ghost danger" type="button" data-a="del">${chart.from === 'code' ? 'Delete this space' : 'Delete this chart'}</button></p>
     <div class="controls">${sel('p-key', 'Key', keyOpts(), chart.key)}</div>
     <div class="stage"></div>`;
+  const del = $('[data-a=del]');
+  del.onclick = () => {
+    if (!del.dataset.armed) {
+      del.dataset.armed = '1'; del.textContent = 'Tap again to delete';
+      setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = chart.from === 'code' ? 'Delete this space' : 'Delete this chart'; } }, 4000);
+      return;
+    }
+    stopCurrent();
+    S.update((x) => { x.charts = x.charts.filter((c) => c.id !== chart.id); if (x.songId === chart.id) x.songId = null; });
+    toast(chart.from === 'code' ? 'Space deleted.' : 'Chart deleted.');
+    location.hash = chart.from === 'code' ? '#/spaces' : '#/songs';
+  };
   $('[data-a=code]').onclick = async () => { toast(await copyText(spaceCode(chart)) ? 'Copied. Paste it anywhere to keep or share this space.' : 'Couldn’t copy here.'); };
   const mount = () => {
     const { step } = loopStep(`c:${chart.id}`, st);
