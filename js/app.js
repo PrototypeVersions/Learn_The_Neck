@@ -117,7 +117,7 @@ function screenHome() {
     <section class="tools" aria-labelledby="tl">
       <h2 id="tl">Tools</h2>
       <ul class="tools-list">
-        <li><a href="#/jam"><b>Jam</b><span>Backing loops and 80 well-known songs. Solo, play the chords, or take turns. Works with your loop pedal.</span></a></li>
+        <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs. Solo, play the chords, or take turns. Works with your loop pedal.</span></a></li>
         <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck, in the shapes you choose.</span></a></li>
         <li><a href="#/neck"><b>Neck map</b><span>Scales and boxes across the whole neck.</span></a></li>
         <li><a href="#/riffs"><b>Riffs and licks</b><span>Original riffs as tab, in any key, at any speed.</span></a></li>
@@ -267,9 +267,9 @@ function screenSpace(id) {
 // ---------------------------------------------------------------- tools
 function screenTools() {
   setNav('tools');
-  app.innerHTML = `${head('Tools', 'Everything from the sessions, free to use any time.')}
+  app.innerHTML = `${head('Tools', 'Everything from the spaces, free to use any time.')}
   <ul class="tools-list">
-    <li><a href="#/jam"><b>Jam</b><span>Backing loops and 80 well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
+    <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
     <li><a href="#/shapes"><b>Shapes</b><span>Any chord, every place on the neck: power chords, triads, shells, 9ths and 13ths, drop-2s.</span></a></li>
     <li><a href="#/neck"><b>Neck map</b><span>Pentatonic boxes, modes and arpeggios across the neck, with playback.</span></a></li>
     <li><a href="#/riffs"><b>Riffs and licks</b><span>Tab with playback, in any key, slowed down or sped up.</span></a></li>

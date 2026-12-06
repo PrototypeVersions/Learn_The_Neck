@@ -15,15 +15,15 @@ const JAZZ_MAJ = ['1maj7', '2m7', '3m7', '4maj7', '5⁷', '6m7'];
 const JAZZ_MIN = ['1m7', '2m7b5', '♭3maj7', '4m7', '5⁷', '♭6maj7', '♭7⁷'];
 
 // Songs that suit each sound.
-const ROCK_SONGS = ['wildthing', 'teenspirit', 'gloria', 'tcob', 'twistshout', 'labamba', 'freebird', 'johnnyb', 'louie'];
-const MINOR_SONGS = ['stairway', 'zombie', 'freeworld', 'watchtower', 'layla', 'sultans', 'comfortably', 'hotel', 'blackmagic', 'sunshine'];
-const BLUES_SONGS = ['sweetchicago', 'pridejoy', 'accuse', 'hideaway', 'dustbroom', 'crossroads', 'keyhighway', 'mustang', 'johnnyb'];
+const ROCK_SONGS = ['wildthing', 'teenspirit', 'gloria', 'tcob', 'twistshout', 'labamba', 'freebird', 'johnnyb', 'louie', 'fortunateson', 'rocknroll'];
+const MINOR_SONGS = ['stairway', 'zombie', 'freeworld', 'watchtower', 'layla', 'sultans', 'comfortably', 'hotel', 'blackmagic', 'sunshine', 'simpleman', 'losingreligion'];
+const BLUES_SONGS = ['sweetchicago', 'pridejoy', 'accuse', 'hideaway', 'dustbroom', 'crossroads', 'keyhighway', 'mustang', 'johnnyb', 'tush', 'greenonions', 'rocknroll'];
 const SLOW_SONGS = ['redhouse', 'texasflood', 'skycrying'];
-const MAJOR_SONGS = ['withorwithout', 'letitbe', 'dontstop', 'everybreath', 'nowoman', 'knockin', 'wonderful', 'standbyme', 'wishyou', 'learnfly', 'purplerain', 'imagine'];
-const SUNNY_SONGS = ['sweethome', 'browneyed', 'mygirl', 'wagon', 'badmoon', 'rain', 'twistshout', 'labamba', 'getiton', 'standbyme', 'knockin'];
-const DORIAN_SONGS = ['oye', 'evilways', 'moondance', 'lightmyfire', 'getlucky', 'uptown', 'chameleon', 'maryjane', 'horse', 'superstition'];
-const MIXO_SONGS = ['sympathy', 'firemountain', 'franklin', 'heyjude', 'sweetchild', 'gloria', 'tcob', 'louie', 'sweethome'];
-const JAZZ_SONGS = ['flyme', 'allofme', 'ipanema', 'autumn', 'bluebossa', 'sowhat', 'cantaloupe', 'moondance'];
+const MAJOR_SONGS = ['withorwithout', 'letitbe', 'dontstop', 'everybreath', 'nowoman', 'knockin', 'wonderful', 'standbyme', 'wishyou', 'learnfly', 'purplerain', 'imagine', 'wonderwall', 'boulevard', 'riptide', 'countryroads', 'imyours', 'someonelike'];
+const SUNNY_SONGS = ['sweethome', 'browneyed', 'mygirl', 'wagon', 'badmoon', 'rain', 'twistshout', 'labamba', 'getiton', 'standbyme', 'knockin', 'goodriddance', 'countryroads'];
+const DORIAN_SONGS = ['oye', 'evilways', 'moondance', 'lightmyfire', 'getlucky', 'uptown', 'chameleon', 'maryjane', 'horse', 'superstition', 'breathe', 'goodtimes'];
+const MIXO_SONGS = ['sympathy', 'firemountain', 'franklin', 'heyjude', 'sweetchild', 'gloria', 'tcob', 'louie', 'sweethome', 'fortunateson'];
+const JAZZ_SONGS = ['flyme', 'allofme', 'ipanema', 'autumn', 'bluebossa', 'sowhat', 'cantaloupe', 'moondance', 'satindoll', 'atrain'];
 
 export const STAGES = {
   1: 'Power chords and box 1',

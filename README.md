@@ -11,7 +11,7 @@ Play your way around the guitar neck: movable chord shapes, scales that fit, and
 - **You play solo, chords, or both in turns.** In chord mode the band drops to drums and bass and the next shape shows as an outline. Shapes and scale boxes step up and down the neck; the scale can follow each chord or change every time round.
 - **Change the chord order.** Tap a bar, then a chord, to rebuild the loop, shuffle it, or get a new order each time round. All the chords on the pads belong to the key, so any order sounds right.
 - **Scales that fit.** The scale menu is grouped by how well each scale fits the backing, with a line on its sound and where it rubs.
-- **Jam:** 14 backing loops and 81 well-known songs (chords only) in any key, with Latin and bossa nova grooves alongside rock, shuffle, swing and funk.
+- **Jam:** 14 backing loops and 99 well-known songs (chords only) in any key, with Latin and bossa nova grooves alongside rock, shuffle, swing and funk.
 - **Loop pedal mode:** a count-in and drums while you record, then the scale and chord notes over your own loop, with Tap on 1 to stay in sync.
 - **Tools:** Shapes (every place a chord can be played), Neck map, Riffs and licks (tab with playback in any key), Note finder (listens through the mic), Tuner, and your own charts written as numbers.
 - **Styles:** switch styles on and off in Settings. Metal is off by default.
