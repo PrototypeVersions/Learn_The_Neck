@@ -16,7 +16,7 @@ Play your way around the guitar neck: movable chord shapes, scales that fit, and
 - **Paste a space:** ask Claude in any chat for a space for a song ("make me an LTN space for The Times They Are a-Changin'") and paste the code it writes into Spaces → Paste a space. It becomes one of your song spaces, with its key, tempo, feel, chord shapes, scale and sections. Any song you've saved can be copied back out as a code. The format, and the instructions to give an assistant that doesn't know it, are in `js/spacecode.js`.
 - **Tools:** Shapes (every place a chord can be played), Neck map, Riffs and licks (tab with playback in any key), Note finder (listens through the mic), Tuner, and your own charts written as numbers.
 - **Styles:** switch styles on and off in Settings. Metal is off by default.
-- Works offline once installed (Add to Home Screen). Progress saves in the browser; a progress code or backup file moves it to another device.
+- Installs on phones, tablets and computers (Settings → Install has steps for iPhone, iPad, Android, Windows and Mac) and works offline once installed. Progress saves in the browser; a progress code or backup file moves it to another device.
 
 ## Practising
 

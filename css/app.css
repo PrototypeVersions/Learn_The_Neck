@@ -415,6 +415,9 @@ kbd { font: 600 13px/1 var(--text); border: 1.5px solid var(--rule); border-bott
 .shape-item .pos-n { margin: 0; font-weight: 700; color: var(--muted); font-size: 14px; }
 .settings { display: grid; gap: 28px; max-width: 760px; }
 .settings section { display: grid; gap: 12px; padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
+.install-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; }
+.install-more summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.install-more h3 { font: 700 19px/1.1 var(--display); margin: 14px 0 6px; }
 .settings h2 { font: 700 28px/1 var(--display); }
 .vol { display: grid; grid-template-columns: 140px 1fr 48px; gap: 12px; align-items: center; }
 .vol output { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
@@ -446,7 +449,7 @@ kbd { font: 600 13px/1 var(--text); border: 1.5px solid var(--rule); border-bott
 .pg-chords { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) minmax(90px, 140px); gap: 16px 22px; align-items: start; }
 .pg[data-role=chords] .pg-chords { grid-template-columns: minmax(180px, 300px) minmax(0, 1fr) minmax(100px, 160px); }
 .pg-info { display: grid; gap: 10px; align-content: start; justify-items: start; }
-.look-step[hidden] { display: none; }
+.look-step[hidden], .btn[hidden], .install-manual[hidden], .install-row[hidden] { display: none; }
 .pg-info .pass-tag { margin: 0; font-weight: 600; min-height: 1.4em; }
 .fam-field select { min-width: 210px; }
 .pg-transport { gap: 10px 14px; }

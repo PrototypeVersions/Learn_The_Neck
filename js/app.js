@@ -802,7 +802,43 @@ function screenSongPlay(id) {
 
 // ---------------------------------------------------------------- settings
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); installEvt = e;
+  const ib = document.querySelector('[data-a=install]');
+  if (ib) { ib.parentElement.hidden = false; const m = document.querySelector('.install-manual'); if (m) m.hidden = true; }
+});
+window.addEventListener('appinstalled', () => { installEvt = null; });
+// Which device and browser this is, for install steps that match it.
+function installTarget() {
+  const ua = navigator.userAgent;
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const iOS = iPad || /iPhone|iPod/.test(ua);
+  if (standalone) return 'installed';
+  if (iOS) return /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'ios-other' : iPad ? 'ipad' : 'iphone';
+  if (/Android/.test(ua)) return 'android';
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome\/|Chromium|Edg\//.test(ua)) return 'mac-safari';
+  return 'desktop';
+}
+const INSTALL_STEPS = {
+  iphone: ['iPhone', ['Open this page in <b>Safari</b>.', 'Tap the <b>Share</b> button: the square with an arrow pointing up, in the bar at the bottom. (If you don’t see the bar, tap the bottom of the screen; on newer iPhones it may be under the <b>⋯</b> button.)', 'Scroll down the list and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Learn the Neck is now on your home screen and opens full screen, without the browser around it.']],
+  ipad: ['iPad', ['Open this page in <b>Safari</b>.', 'Tap the <b>Share</b> button: the square with an arrow pointing up, at the top right next to the address bar.', 'Tap <b>Add to Home Screen</b> (scroll down the list if you don’t see it).', 'Tap <b>Add</b>. Learn the Neck is now on your home screen and opens full screen, without the browser around it.']],
+  android: ['Android', ['Open this page in <b>Chrome</b>.', 'Tap <b>Install the app</b> above if it shows. If not, tap the <b>⋮</b> menu at the top right, then <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>. It goes on your home screen and in your app list.']],
+  desktop: ['Windows or Mac, in Chrome or Edge', ['Click <b>Install the app</b> above if it shows.', 'If not: in Chrome, click the install icon (a screen with a down arrow) at the right of the address bar, or the <b>⋮</b> menu, then <b>Cast, save and share</b>, then <b>Install page as app</b>. In Edge, click the <b>⋯</b> menu, then <b>Apps</b>, then <b>Install this site as an app</b>.', 'It opens in its own window, with an icon in your Start menu or Dock and taskbar, and works offline.']],
+  'mac-safari': ['Mac, in Safari', ['In the menu bar, choose <b>File</b>, then <b>Add to Dock</b> (or click the <b>Share</b> button in the toolbar, then <b>Add to Dock</b>). This needs macOS Sonoma or newer.', 'Click <b>Add</b>. It opens from the Dock in its own window and works offline.']],
+};
+function installHelp() {
+  const t = installTarget();
+  const list = (k) => `<ol class="install-steps">${INSTALL_STEPS[k][1].map((x) => `<li>${x}</li>`).join('')}</ol>`;
+  let mine;
+  if (t === 'installed') mine = '<p><b>You’re using the installed app.</b> It works offline, and updates itself when you’re online.</p>';
+  else if (t === 'ios-other') mine = `<p>On iPhone and iPad, Learn the Neck installs from <b>Safari</b>. Copy this page’s address, open it in Safari, then:</p>${list(/iPad|Macintosh/.test(navigator.userAgent) ? 'ipad' : 'iphone')}`;
+  else if (t === 'firefox') mine = '<p>Firefox on a computer can’t install web apps. Open this page in <b>Chrome</b> or <b>Edge</b> (or <b>Safari</b> on a Mac) and install it from there. Your progress stays with each browser, so copy your progress code below first.</p>';
+  else mine = `<p class="install-manual"${installEvt ? ' hidden' : ''}><b>On this ${esc(INSTALL_STEPS[t][0])}:</b></p>${installEvt ? '' : list(t)}`;
+  const others = Object.keys(INSTALL_STEPS).filter((k) => k !== t && !(t === 'ios-other' && (k === 'iphone' || k === 'ipad')));
+  return `${mine}<details class="install-more"><summary>Steps for other devices</summary>${others.map((k) => `<h3>${esc(INSTALL_STEPS[k][0])}</h3>${list(k)}`).join('')}</details>`;
+}
 function screenSettings() {
   setNav('settings');
   const st = S.get();
@@ -827,8 +863,9 @@ function screenSettings() {
       <label class="chk"><input type="checkbox" class="wake"${set.wake ? ' checked' : ''}> Keep the screen on while practising</label>
     </section>
     <section><h2>Install</h2>
-      <p>Add Learn the Neck to your home screen or dock and it works offline, like an app. On iPhone or iPad: tap Share, then Add to Home Screen.</p>
-      <div class="row"><button class="btn" type="button" data-a="install"${installEvt ? '' : ' hidden'}>Install the app</button></div>
+      <p>Install Learn the Neck on your phone, tablet or computer and it opens like an app, in its own window with its own icon, and works offline. It’s the same app everywhere, nothing to download from a store, and it updates itself.</p>
+      <div class="row install-row"${installEvt ? '' : ' hidden'}><button class="btn" type="button" data-a="install">Install the app</button></div>
+      ${installHelp()}
     </section>
     <section><h2>Your progress</h2>
       <p>Progress saves in this browser automatically. To move it to another device, copy your progress code here and paste it there.</p>
@@ -854,7 +891,7 @@ function screenSettings() {
   $('.lefty').onchange = (e) => { set.lefty = e.target.checked; save(); };
   $('.wake').onchange = (e) => { set.wake = e.target.checked; save(); };
   const ib = $('[data-a=install]');
-  ib.onclick = async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.hidden = true; } };
+  ib.onclick = async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.parentElement.hidden = true; } };
   $('[data-a=code]').onclick = async () => { const code = await S.transferCode(); (await copyText(code)) ? toast('Progress code copied. Paste it on your other device.') : toast('Couldn’t copy on this browser.'); };
   $('[data-a=where]').onclick = async () => { (await copyText(whereText())) && toast('Copied.'); };
   $('[data-a=backup]').onclick = () => download(`learn-the-neck-backup-${S.dayKey()}.json`, S.exportJSON());
