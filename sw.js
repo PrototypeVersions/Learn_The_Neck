@@ -1,8 +1,8 @@
 // Offline support: cache the app so it opens without a connection.
-const VERSION = 'ltn-v12';
+const VERSION = 'ltn-v13';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/audio.js', 'js/capture-worklet.js', 'js/diagram.js', 'js/engines.js', 'js/ideas.js', 'js/listen.js', 'js/spacecode.js', 'js/music.js', 'js/pitch.js', 'js/playground.js', 'js/songs.js', 'js/spaces.js', 'js/store.js', 'js/ui.js',
+  'js/app.js', 'js/audio.js', 'js/capture-worklet.js', 'js/diagram.js', 'js/engines.js', 'js/guide.js', 'js/ideas.js', 'js/listen.js', 'js/spacecode.js', 'js/music.js', 'js/pitch.js', 'js/playground.js', 'js/songs.js', 'js/spaces.js', 'js/store.js', 'js/ui.js',
   'assets/fonts/big-shoulders-display.woff2', 'assets/fonts/atkinson-next-400.woff2', 'assets/fonts/atkinson-next-600.woff2', 'assets/fonts/atkinson-next-700.woff2',
   'assets/fonts/ltn-symbols.woff2', 'assets/fonts/ltn-symbols-bold.woff2',
   'assets/icons/favicon.svg', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/apple-touch-icon.png',

@@ -4,6 +4,8 @@ Play your way around the guitar neck: movable chord shapes, scales that fit, and
 
 **Open it:** https://prototypeversions.github.io/Learn_The_Neck/
 
+**New to it?** The guide covers installing it, every feature, and adding the Learn the Neck skill to Claude: https://prototypeversions.github.io/Learn_The_Neck/#/guide
+
 ## What's in it
 
 - **Spaces, not lessons.** 34 places to play in 12 stages up the neck. Each space sets up the same layout with a key, chords that belong together, a scale that fits them, a family of chord shapes and songs with the same sound, and adds one new thing. No scripts: play as long as you like. The home screen suggests the next new space or one you haven't played for a while, and you can tick the ones you already know.
@@ -45,6 +47,8 @@ node tests/listen.test.mjs --report   # the listening engine on all 99 songs, pl
 - `js/ideas.js`: the one-line ideas behind the Idea button
 - `js/audio.js`: grooves, bass, comping, plucked-string synth, speech; `js/pitch.js`: microphone pitch detection
 - `js/spacecode.js`: space codes, the pasteable text form of a song space
+- `js/guide.js`: the guide page (`#/guide`)
+- `skill/ltn-space/SKILL.md`: the Claude skill that writes space codes for songs and sounds; `assets/ltn-space.zip` is the same folder zipped for upload (rebuild it with `cd skill && zip -X -r ../assets/ltn-space.zip ltn-space` after editing)
 - `js/listen.js`: hearing a song: tuning, beats, chords (a hidden Markov model over chroma), key, the repeating loop; `js/capture-worklet.js` records the microphone or a tab
 
 All riffs and licks are original. Fonts: Big Shoulders and Atkinson Hyperlegible Next (SIL Open Font License); flat and sharp signs subset from DejaVu Sans.

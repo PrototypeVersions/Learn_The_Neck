@@ -176,7 +176,9 @@ export function spaceCode(c) {
 }
 
 // What to tell Claude (or any assistant) so it writes a code the app can read.
-export const SPACE_CODE_HELP = `Write a Learn the Neck space code for the song I name. Reply with the code in one code block, then one short line on anything you're unsure of.
+export const SPACE_CODE_HELP = `Write a Learn the Neck space code for the song or sound I name. Reply with the code in one code block, then one short line on anything you're unsure of. No lyrics.
+
+For a song, use the original recording's key, tempo and chords. For a sound or style ("a dark blues sound", "something like 70s soul in E"), write an original loopable progression that makes that sound, with Title: a short name for the sound and its key, and Artist: Original.
 
 LTN space v1
 Title: <song>

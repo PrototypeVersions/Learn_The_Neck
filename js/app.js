@@ -9,6 +9,7 @@ import { PlaygroundEngine } from './playground.js';
 import { neckSVG } from './diagram.js';
 import { Listener } from './pitch.js';
 import { parseSpaceCode, spaceCode, SPACE_CODE_HELP } from './spacecode.js';
+import { guideHTML, wireGuide } from './guide.js';
 import { analyse, quickChord, frameSize, Capture, decodeFile, loopProg, chordToken, keyName as heardKey, chordName as heardChord } from './listen.js';
 import { $, $$, esc, acc, chordCard, toast, ago, download, copyText, pick } from './ui.js';
 
@@ -129,6 +130,7 @@ function screenHome() {
         <li><a href="#/songs"><b>Your charts</b><span>Write songs as numbers and play them in any key.</span></a></li>
       </ul>
     </section>
+    <p class="guide-link"><a href="#/guide">New here, or want to know everything the app does? Read the guide</a></p>
     <section><button class="btn" type="button" data-a="copy">Copy where I am</button> <span class="muted">for jotting down or texting to yourself</span></section>
   </div>`;
   $('[data-a=copy]').onclick = async () => { (await copyText(whereText())) ? toast('Copied. Paste it anywhere.') : toast('Couldn’t copy on this browser.'); };
@@ -472,9 +474,10 @@ function screenPaste() {
       <div class="pc-out" aria-live="polite"></div>
       <section class="pc-how">
         <h2>Getting a code</h2>
-        <p>In any chat with Claude, ask something like “Make me an LTN space for The Times They Are a-Changin’ by Bob Dylan”, then copy the code it writes and paste it above.</p>
+        <p>In any chat with Claude, ask something like “Make me an LTN space for The Times They Are a-Changin’ by Bob Dylan” or “Make me an LTN space for a dark blues sound”, then copy the code it writes and paste it above.</p>
         <p>If Claude doesn’t know the format, copy these instructions into the chat first.</p>
         <button class="btn ghost" type="button" data-a="help">Copy the instructions for Claude</button>
+        <p>Or add the Learn the Neck skill to Claude once and just ask: <a href="#/guide">see the guide</a> for the download and steps. You can ask for a sound too, like “an LTN space for a dark blues sound”.</p>
       </section>
     </div>`;
   const $t = $('.pc-text'), $out = $('.pc-out'), $open = $('[data-a=open]');
@@ -517,6 +520,7 @@ function screenTools() {
   setNav('tools');
   app.innerHTML = `${head('Tools', 'Everything from the spaces, free to use any time.')}
   <ul class="tools-list">
+    <li><a href="#/guide"><b>How to use Learn the Neck</b><span>The guide: installing it, every feature, getting spaces for any song or sound from Claude, and things to try.</span></a></li>
     <li><a href="#/listen"><b>Listen to a song</b><span>Play any song and get its key, its chords and the scales that fit, ready to play along with.</span></a></li>
     <li><a href="#/paste"><b>Paste a space</b><span>Ask Claude in a chat for a space for any song, then paste its code here.</span></a></li>
     <li><a href="#/jam"><b>Jam</b><span>Backing loops and ${SONGS.length} well-known songs, with the scales that fit them. Solo, play the chords, or take turns.</span></a></li>
@@ -828,6 +832,19 @@ const INSTALL_STEPS = {
   desktop: ['Windows or Mac, in Chrome or Edge', ['Click <b>Install the app</b> above if it shows.', 'If not: in Chrome, click the install icon (a screen with a down arrow) at the right of the address bar, or the <b>⋮</b> menu, then <b>Cast, save and share</b>, then <b>Install page as app</b>. In Edge, click the <b>⋯</b> menu, then <b>Apps</b>, then <b>Install this site as an app</b>.', 'It opens in its own window, with an icon in your Start menu or Dock and taskbar, and works offline.']],
   'mac-safari': ['Mac, in Safari', ['In the menu bar, choose <b>File</b>, then <b>Add to Dock</b> (or click the <b>Share</b> button in the toolbar, then <b>Add to Dock</b>). This needs macOS Sonoma or newer.', 'Click <b>Add</b>. It opens from the Dock in its own window and works offline.']],
 };
+function installBlock() {
+  return `<div class="row install-row"${installEvt ? '' : ' hidden'}><button class="btn primary" type="button" data-a="install">Install the app</button></div>${installHelp()}`;
+}
+function wireInstall() {
+  const ib = $('[data-a=install]');
+  if (ib) ib.onclick = async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.parentElement.hidden = true; } };
+}
+function screenGuide() {
+  setNav('');
+  app.innerHTML = guideHTML({ installHelp: installBlock(), songCount: SONGS.length, spaceCount: SPACES.length, stageCount: Object.keys(STAGES).length });
+  wireInstall();
+  wireGuide(app);
+}
 function installHelp() {
   const t = installTarget();
   const list = (k) => `<ol class="install-steps">${INSTALL_STEPS[k][1].map((x) => `<li>${x}</li>`).join('')}</ol>`;
@@ -864,8 +881,7 @@ function screenSettings() {
     </section>
     <section><h2>Install</h2>
       <p>Install Learn the Neck on your phone, tablet or computer and it opens like an app, in its own window with its own icon, and works offline. It’s the same app everywhere, nothing to download from a store, and it updates itself.</p>
-      <div class="row install-row"${installEvt ? '' : ' hidden'}><button class="btn" type="button" data-a="install">Install the app</button></div>
-      ${installHelp()}
+      ${installBlock()}
     </section>
     <section><h2>Your progress</h2>
       <p>Progress saves in this browser automatically. To move it to another device, copy your progress code here and paste it there.</p>
@@ -875,6 +891,7 @@ function screenSettings() {
       <div class="row"><button class="btn" type="button" data-a="load">Load this code</button><span class="load-msg muted" role="status"></span></div>
       <div class="row"><button class="btn ghost danger" type="button" data-a="reset">Erase all progress</button></div>
     </section>
+    <section><h2>Help</h2><p><a href="#/guide">How to use Learn the Neck</a>: the full guide, including adding the Learn the Neck skill to Claude.</p></section>
     <section><h2>About</h2>
       <p>Learn the Neck: play your way around the guitar neck in rock, blues, jazz, funk and soul, with movable chord shapes and solos everywhere on the neck. It grew out of a 12-week “Guitar by Numbers” plan, so chords are named by number (1, 4, 5, 6m) as well as by letter.</p>
       <p class="muted">Fonts: Big Shoulders and Atkinson Hyperlegible Next (SIL Open Font License); flat and sharp signs from DejaVu Sans. All riffs and licks are original. Song backings use each song’s chords only; the band and its parts are the app’s own.</p>
@@ -890,8 +907,7 @@ function screenSettings() {
   $('.labels').onchange = (e) => { set.labels = e.target.value; save(); };
   $('.lefty').onchange = (e) => { set.lefty = e.target.checked; save(); };
   $('.wake').onchange = (e) => { set.wake = e.target.checked; save(); };
-  const ib = $('[data-a=install]');
-  ib.onclick = async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.parentElement.hidden = true; } };
+  wireInstall();
   $('[data-a=code]').onclick = async () => { const code = await S.transferCode(); (await copyText(code)) ? toast('Progress code copied. Paste it on your other device.') : toast('Couldn’t copy on this browser.'); };
   $('[data-a=where]').onclick = async () => { (await copyText(whereText())) && toast('Copied.'); };
   $('[data-a=backup]').onclick = () => download(`learn-the-neck-backup-${S.dayKey()}.json`, S.exportJSON());
@@ -924,6 +940,7 @@ function route() {
   else if (a === 'tools') screenTools();
   else if (a === 'listen') screenListen();
   else if (a === 'paste') screenPaste();
+  else if (a === 'guide') screenGuide();
   else if (a === 'shapes') screenShapes();
   else if (a === 'neck') screenNeck();
   else if (a === 'riffs') screenRiffs();
