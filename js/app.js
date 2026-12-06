@@ -329,7 +329,7 @@ function screenListen() {
     const h = heardLast;
     const keys = [r.key, ...r.keyAlts];
     const st = S.get();
-    const feels = Object.entries(GROOVES).filter(([g]) => g !== 'none' && (g !== 'metal' || stylesOn(st)('metal')));
+    const feels = Object.entries(GROOVES).filter(([g]) => g !== 'metal' || stylesOn(st)('metal')).map(([g, n]) => [g, g === 'none' ? 'Silent, to play over the record' : g === 'click' ? 'Click only, to play over the record' : n]);
     $res.innerHTML = `
       <p class="ls-summary"><b>Key of ${acc(keyWords(r.key))}</b>, about ${clampBpm(r.bpm)} beats a minute. ${r.clear ? 'The chords came through clearly.' : 'Some of it was hard to make out, so check the chords by ear: tap a bar in the loop, then a chord, to change it.'}</p>
       <div class="controls ls-controls">
