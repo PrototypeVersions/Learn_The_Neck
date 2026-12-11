@@ -48,6 +48,10 @@ export class PlaygroundEngine extends PlayEngine {
     this.original = this.bars.map((b) => ({ ...b }));
     const pal = step.palette ? step.palette.map((t) => M.parseChord(t)).filter((c) => c && !c.error) : this.bars.map((b) => b.c);
     this.palette = uniqueChords(pal);
+    // Songs and backings (no hand-picked palette) offer every chord that works, in groups; spaces keep theirs.
+    this.dom = !!step.dom;
+    this.groupPads = !step.palette || !!step.groupPads;
+    this.extra = { label: step.extraLabel || 'Also heard', chords: (step.extraChords || []).map((t) => M.parseChord(t)).filter((c) => c && !c.error) };
     this.view = { ...VIEW_DEFAULTS, ...((ctx.settings && ctx.settings.pg) || {}) };
     this.bandChords = this.view.bandChords !== false;
     this.mode = ['solo', 'chords', 'trade'].includes(step.mode) ? step.mode : 'solo';
@@ -418,12 +422,26 @@ export class PlaygroundEngine extends PlayEngine {
     const playing = this.running && !this.dirty ? this.shown : -1;
     bars.innerHTML = this.bars.map((b, i) => `${b.section ? `<span class="sec-label">${esc(b.section)}</span>` : ''}<button type="button" class="bar${i === this.sel ? ' sel' : ''}${i === playing ? ' on' : ''}" data-bar="${i}" style="--span:${Math.min(2, (b.beats || this.meter) / this.meter)}" aria-pressed="${i === this.sel}" aria-label="Bar ${i + 1}: ${esc(M.chordName(k, b.c))}"><span class="bar-num">${M.numberHTML(b.c)}</span><span class="bar-name">${acc(M.chordName(k, b.c))}</span></button>`).join('');
     bars.classList.toggle('has-part', this.bars.some((b) => (b.beats || this.meter) < this.meter));
-    this.$('.pads').innerHTML = this.palette.map((c, i) => `<button type="button" class="pad" data-pad="${i}"><span class="bar-num">${M.numberHTML(c)}</span><span class="bar-name">${acc(M.chordName(k, c))}</span></button>`).join('');
-    this.$('.loop-msg').textContent = this.sel != null ? `Bar ${this.sel + 1}: tap a chord below to put it there.` : this.dirty && this.running ? 'Your changes start next time round.' : this.mix ? 'A new order each time round. Watch the Next card.' : 'Tap a bar, then a chord, to change the order.';
+    const groups = this.padGroups();
+    this.padList = groups.flatMap((g) => g.chords);
+    const inLoop = new Set(this.bars.map((b) => M.numberText(b.c)));
+    // With a bar picked, outline the chords that often come after the bar before it.
+    const prev = this.sel != null && this.bars.length > 1 ? this.bars[(this.sel - 1 + this.bars.length) % this.bars.length].c : null;
+    const next = this.groupPads ? M.goodNext(k, this.minor, prev) : new Set();
+    let outlined = 0;
+    const pad = (c) => {
+      const isNext = next.size && next.has(M.triadToken(k, c));
+      if (isNext) outlined++;
+      return `<button type="button" class="pad${inLoop.has(M.numberText(c)) ? ' in-loop' : ''}${isNext ? ' next' : ''}" data-pad="${this.padList.indexOf(c)}"><span class="bar-num">${M.numberHTML(c)}</span><span class="bar-name">${acc(M.chordName(k, c))}</span></button>`;
+    };
+    this.$('.pads').innerHTML = groups.map((g) => (g.label ? `<div class="pad-group"><span class="pad-group-h">${esc(g.label)}</span><div class="pad-row">${g.chords.map(pad).join('')}</div></div>` : `<div class="pad-row">${g.chords.map(pad).join('')}</div>`)).join('');
+    this.$('.loop-msg').textContent = this.sel != null
+      ? `Bar ${this.sel + 1}: tap a chord below to put it there.${outlined ? ` Outlined chords often come after ${M.chordName(k, prev)}.` : ''}`
+      : this.dirty && this.running ? 'Your changes start next time round.' : this.mix ? 'A new order each time round. Watch the Next card.' : 'Tap a bar, then a chord, to change the order.';
     $$('[data-bar]', this.el).forEach((b) => { b.onclick = () => { const i = +b.dataset.bar; this.sel = this.sel === i ? null : i; this.renderLoop(); }; });
     $$('[data-pad]', this.el).forEach((b) => {
       b.onclick = () => {
-        const c = this.palette[+b.dataset.pad];
+        const c = this.padList[+b.dataset.pad];
         if (this.sel == null) { const v = voice(this.key, c, this.voiceStep(this.zone), this.zone, M.tonicOf(this.palette)); A.strum(v.sounding.filter((x) => x != null)); return; }
         this.bars[this.sel] = { c, beats: this.bars[this.sel].beats || this.meter, section: this.bars[this.sel].section };
         this.sel = this.sel + 1 < this.bars.length ? this.sel + 1 : null;
@@ -431,6 +449,15 @@ export class PlaygroundEngine extends PlayEngine {
       };
     });
     this.renderLook();
+  }
+  // The chords under the loop: a space's own palette, or for songs and backings every chord that works, grouped.
+  padGroups() {
+    if (!this.groupPads) return [{ id: 'all', label: '', chords: this.palette }];
+    const groups = M.chordGroups(this.key, this.minor, this.bars.map((b) => b.c), { dom: this.dom });
+    const shown = new Set(groups.flatMap((g) => g.chords.map((c) => M.numberText(c))));
+    const extra = uniqueChords(this.extra.chords.filter((c) => !shown.has(M.numberText(c))));
+    if (extra.length) groups.push({ id: 'extra', label: this.extra.label, chords: extra });
+    return groups;
   }
   renderLegend() {
     const el = this.$('.pg-legend');

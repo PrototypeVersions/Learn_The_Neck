@@ -284,7 +284,6 @@ function stopListening() {
   listening = null;
   keepAwake(false);
 }
-const HOME_CHORDS = { maj: ['1', '2m', '3m', '4', '5', '6m'], min: ['1m', '♭3', '4m', '5m', '♭6', '♭7'] };
 const sameKey = (a, b) => a.tonic === b.tonic && a.minor === b.minor;
 const keyWords = (k) => `${heardKey(k)}${k.minor ? ' minor' : ''}`;
 const clampBpm = (b) => Math.max(50, Math.min(200, Math.round(b)));
@@ -351,13 +350,13 @@ function screenListen() {
       </div>`;
     const mount = () => {
       const k = h.key;
-      const palette = [...new Set([...r.heard.map((ch) => chordToken(ch, k)), ...HOME_CHORDS[k.minor ? 'min' : 'maj']])].slice(0, 10);
+      const heardToks = [...new Set(r.heard.map((ch) => chordToken(ch, k)))];
       // Shapes: the ones picked here last time, or shells when the song is full of 7th chords.
       const sevenths = r.loop.some((bar) => bar.some((ch) => ch.q !== 'maj' && ch.q !== 'min'));
       const fam = toolState('listen', {}).family || (sevenths ? 'shell' : 'triadTop');
       mountTool($('.stage', $res), PlaygroundEngine, {
         name: h.name, key: heardKey(k), minor: k.minor, bpm: clampBpm(r.bpm), groove: h.groove, genre: 'rock',
-        sections: [{ name: null, prog: loopProg(r.loop, k) }], palette, family: fam, mode: 'solo',
+        sections: [{ name: null, prog: loopProg(r.loop, k) }], extraChords: heardToks, extraLabel: 'Also heard in the song', family: fam, mode: 'solo',
       }, {
         onChange: (e) => { if (e && e.family && e.family !== fam) { toolState('listen', {}).family = e.family; S.save(); } },
         onView: (v) => { S.get().settings.pg = v; S.save(); },

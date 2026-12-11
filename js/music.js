@@ -1008,3 +1008,70 @@ export function scaleWord(id) {
   const n = SCALES[id] ? SCALES[id].name : id;
   return /^(Dorian|Mixolydian|Phrygian)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
 }
+
+// ---------------------------------------------------------------- chords that go together
+// What to offer beside a loop, in groups: the key's own chords, their 7ths, chords from a scale on the same 1
+// that holds everything in the loop (pick a ♭7 and 5m fits), chords songs often borrow, and whatever else the
+// loop already has. Each chord is listed once, in the first group it belongs to.
+const HOME_MODES = {
+  major: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10], minor: [0, 2, 3, 5, 7, 8, 10], harmminor: [0, 2, 3, 5, 7, 8, 11],
+};
+const DEGS = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7'];
+// The number the app writes for a chord whose root is iv semitones above the 1: 'maj', 'min', '7', 'm7' or 'maj7'.
+export function numberToken(iv, q) {
+  const deg = DEGS[mod(iv)], altered = deg.length > 1, d = +deg.slice(-1);
+  if (q === 'maj') return deg + (!altered && [2, 3, 6, 7].includes(d) ? 'M' : '');
+  if (q === 'min') return deg + 'm';
+  if (q === '7') return deg + '⁷';
+  return deg + q;
+}
+// A chord cut down to its triad, as a number: 5⁷ → 5, 2m7 → 2m.
+export function triadToken(keyName, c) {
+  const tones = chordTones(keyName, c);
+  return numberToken(tones[0].pc - keyOf(keyName).tonic.pc, tones.some((t) => t.label === '♭3') ? 'min' : 'maj');
+}
+export function chordGroups(keyName, minor, loop, { dom = false } = {}) {
+  const tonic = keyOf(keyName).tonic.pc;
+  const shown = new Set();
+  const take = (list) => {
+    const out = [];
+    for (const x of list) {
+      let c = typeof x === 'string' ? parseChord(x) : x;
+      if (!c || c.error) continue;
+      if (dom && typeof x === 'string') c = colorChord(c, { dom: true });
+      const k = numberText(c);
+      if (!shown.has(k)) { shown.add(k); out.push({ ...c, beats: null }); }
+    }
+    return out;
+  };
+  const groups = [];
+  const add = (id, label, list) => { const chords = take(list); if (chords.length) groups.push({ id, label, chords }); };
+  add('key', 'In the key', minor ? ['1m', '♭3', '4m', '5m', '5', '♭6', '♭7'] : ['1', '2m', '3m', '4', '5', '6m']);
+  if (!dom) add('sevenths', 'With a 7th', minor ? ['1m7', '♭3maj7', '4m7', '5⁷', '♭6maj7', '♭7⁷'] : ['1maj7', '2m7', '3m7', '4maj7', '5⁷', '6m7']);
+  // When the loop steps outside the key's own scale, the scales on the same 1 that still hold all of it.
+  const used = new Set();
+  for (const c of loop) for (const t of chordTones(keyName, c)) if (!['9', '♯9', '13'].includes(t.label)) used.add(mod(t.pc - tonic));
+  const fit = Object.entries(HOME_MODES).filter(([, iv]) => [...used].every((p) => iv.includes(p)));
+  const own = minor ? ['minor', 'harmminor'] : ['major'];
+  if (fit.length && !fit.some(([name]) => own.includes(name))) {
+    const toks = [];
+    for (const [, iv] of fit) {
+      for (let i = 0; i < 7; i++) {
+        const r = iv[i], third = mod(iv[(i + 2) % 7] - r), fifth = mod(iv[(i + 4) % 7] - r);
+        if (fifth === 7) toks.push({ r, t: numberToken(r, third === 3 ? 'min' : 'maj') });
+      }
+    }
+    add('fits', 'Also fits your loop', toks.sort((a, b) => a.r - b.r).map((x) => x.t));
+  }
+  add('borrowed', 'Borrowed, for colour', minor ? ['4', '2m'] : ['♭7', '♭3', '♭6', '4m', '2M']);
+  add('loop', 'Also in your loop', loop);
+  return groups;
+}
+// Chords that often come next after a chord, as triad numbers (from how songs usually move).
+const NEXT_MAJ = { '1': ['4', '5', '6m', '2m'], '2m': ['5', '4'], '3m': ['6m', '4'], '4': ['1', '5', '2m'], '5': ['1', '6m', '4'], '6m': ['4', '2m', '5'], '♭7': ['1', '4'], '♭3': ['4', '♭7'], '♭6': ['♭7', '5'], '4m': ['1'], '2M': ['5'], '5m': ['1', '4'], '3M': ['6m'] };
+const NEXT_MIN = { '1m': ['♭6', '♭7', '4m', '♭3'], '♭3': ['♭7', '♭6', '4m'], '4m': ['5', '1m', '♭7'], '5m': ['1m', '♭6'], '5': ['1m'], '♭6': ['♭7', '♭3', '5'], '♭7': ['1m', '♭3', '♭6'], '4': ['1m', '♭7'], '2m': ['5', '1m'] };
+export function goodNext(keyName, minor, prev) {
+  if (!prev) return new Set();
+  return new Set((minor ? NEXT_MIN : NEXT_MAJ)[triadToken(keyName, prev)] || []);
+}
