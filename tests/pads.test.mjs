@@ -36,6 +36,17 @@ g = groups('A', false, '1 4 5', { dom: true });
 ok(list(g, 'key').startsWith('1⁷ 2m 3m 4⁷ 5⁷'), `a blues offers 7th chords: ${list(g, 'key')}`);
 g = groups('G', false, '1 5 6m 4 3M');
 ok(list(g, 'loop') === '3M', 'a chord outside every group is still offered');
+// 7ths only when the shapes play them.
+const fam = (f, minor = false) => list(M.chordGroups('C', minor, M.parseProg('1 4').chords, { family: f }), 'sevenths');
+ok(fam('triadTop') === '' && fam('power') === '' && fam('triadMid') === '', `triads and power chords: no 7ths (${fam('triadTop')})`);
+ok(fam('open') === '1maj⁷ 2m⁷ 3m⁷ 4maj⁷ 5⁷ 6m⁷' && fam('barre') === fam('open'), `open and barre shapes: all 7ths (${fam('open')})`);
+ok(fam('shell').split(' ').includes('5⁷') && !fam('shell').split(' ').includes('1maj⁷'), `shells: only the 7ths that sound different (${fam('shell')})`);
+ok(fam('open', true).split(' ').length === 6, `open shapes in a minor key (${fam('open', true)})`);
+ok(list(M.chordGroups('A', false, M.parseProg('1 4 5').chords, { family: 'open', dom: true }), 'sevenths') === '', 'a blues already plays 7ths');
+for (const key of M.KEYS) for (const minor of [false, true]) for (const f of Object.keys(M.FAMILIES)) {
+  const all = M.chordGroups(key, minor, M.parseProg('1 ♭7 4 5⁷').chords, { family: f }).flatMap((x) => x.chords.map((c) => M.numberText(c)));
+  ok(new Set(all).size === all.length, `${key}${minor ? 'm' : ''} ${f}: no chord twice`);
+}
 // Good next chords.
 const nx = (key, minor, t) => [...M.goodNext(key, minor, M.parseChord(t))].join(' ');
 ok(nx('C', false, '5⁷') === '1 6m 4', 'after 5');

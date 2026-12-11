@@ -64,7 +64,7 @@ export function guideHTML({ installHelp, songCount, spaceCount, stageCount }) {
   </section>
 
   <section id="g-loop"><h2>Changing the chords</h2>
-    <p>Under the neck is <b>The loop</b>: one box per bar. Below it, <b>Chords that go together</b> are the chords you can use. In a space they’re the space’s own. For songs and Jam backings they come in groups: the key’s chords, chords that fit what’s already in your loop (put in a ♭7 and 5m joins them), and chords songs often borrow. A dot marks the chords already in the loop.</p>
+    <p>Under the neck is <b>The loop</b>: one box per bar. Below it, <b>Chords that go together</b> are the chords you can use. In a space they’re the space’s own. For songs and Jam backings they come in groups: the key’s chords, the same with a 7th when your chord shapes can play it (open, barre and shell shapes; triads and power chords leave the 7th out), chords that fit what’s already in your loop (put in a ♭7 and 5m joins them), and chords songs often borrow. A dot marks the chords already in the loop.</p>
     <ul>
       <li>Tap a bar, then tap a chord to put it there. Keep tapping chords to fill the following bars.</li>
       <li>When you tap a bar in a song, the chords that often come after the bar before it get a green outline: a good place to start.</li>

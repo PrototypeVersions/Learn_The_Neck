@@ -236,6 +236,7 @@ export class PlaygroundEngine extends PlayEngine {
     this.family = fam;
     this.zoneList = this.computeZones();
     this.setZoneNear(fam === 'barre' ? M.barreDefaultZone(this.key) : this.zone);
+    this.renderLoop();
   }
 
   // ---------- the loop
@@ -453,7 +454,7 @@ export class PlaygroundEngine extends PlayEngine {
   // The chords under the loop: a space's own palette, or for songs and backings every chord that works, grouped.
   padGroups() {
     if (!this.groupPads) return [{ id: 'all', label: '', chords: this.palette }];
-    const groups = M.chordGroups(this.key, this.minor, this.bars.map((b) => b.c), { dom: this.dom });
+    const groups = M.chordGroups(this.key, this.minor, this.bars.map((b) => b.c), { dom: this.dom, family: this.family });
     const shown = new Set(groups.flatMap((g) => g.chords.map((c) => M.numberText(c))));
     const extra = uniqueChords(this.extra.chords.filter((c) => !shown.has(M.numberText(c))));
     if (extra.length) groups.push({ id: 'extra', label: this.extra.label, chords: extra });
