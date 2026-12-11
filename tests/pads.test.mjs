@@ -43,6 +43,12 @@ ok(fam('open') === '1maj⁷ 2m⁷ 3m⁷ 4maj⁷ 5⁷ 6m⁷' && fam('barre') === 
 ok(fam('shell').split(' ').includes('5⁷') && !fam('shell').split(' ').includes('1maj⁷'), `shells: only the 7ths that sound different (${fam('shell')})`);
 ok(fam('open', true).split(' ').length === 6, `open shapes in a minor key (${fam('open', true)})`);
 ok(list(M.chordGroups('A', false, M.parseProg('1 4 5').chords, { family: 'open', dom: true }), 'sevenths') === '', 'a blues already plays 7ths');
+const shuffle = list(M.chordGroups('A', false, M.parseProg('1⁷ 4⁷ 1⁷ 5⁷').chords, { family: 'open' }), 'sevenths');
+ok(shuffle === '2m⁷ 3m⁷ 5⁷ 6m⁷', `a shuffle that plays 1⁷ and 4⁷ is not offered 1maj7 or 4maj7 (${shuffle})`);
+const nine = list(M.chordGroups('A', false, M.parseProg('1⁹ 4').chords, { family: 'open' }), 'sevenths');
+ok(!nine.split(' ').includes('1maj⁷') && nine.split(' ').includes('4maj⁷'), `a 1⁹ (which has the ♭7) rules out 1maj7 only (${nine})`);
+const same = M.chordGroups('C', false, M.parseProg('1 2m7 5⁷').chords, { family: 'open' });
+ok(list(same, 'sevenths') === '1maj⁷ 2m⁷ 3m⁷ 4maj⁷ 5⁷ 6m⁷' && list(same, 'loop') === '', `the loop's own 2m7 and 5⁷ stay in the 7th group (${list(same, 'sevenths')} / ${list(same, 'loop')})`);
 for (const key of M.KEYS) for (const minor of [false, true]) for (const f of Object.keys(M.FAMILIES)) {
   const all = M.chordGroups(key, minor, M.parseProg('1 ♭7 4 5⁷').chords, { family: f }).flatMap((x) => x.chords.map((c) => M.numberText(c)));
   ok(new Set(all).size === all.length, `${key}${minor ? 'm' : ''} ${f}: no chord twice`);

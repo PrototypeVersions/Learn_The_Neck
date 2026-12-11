@@ -1053,7 +1053,11 @@ export function chordGroups(keyName, minor, loop, { dom = false, family = null }
   if (family && !dom) {
     const pairs = minor ? [['1m7', '1m'], ['♭3maj7', '♭3'], ['4m7', '4m'], ['5⁷', '5'], ['♭6maj7', '♭6'], ['♭7⁷', '♭7']] : [['1maj7', '1'], ['2m7', '2m'], ['3m7', '3m'], ['4maj7', '4'], ['5⁷', '5'], ['6m7', '6m']];
     const heard = (t) => { const v = voiceChord(keyName, parseChord(t), { family }); return [...new Set((v.sounding || []).filter((m) => m != null).map((m) => mod(m)))].sort((a, b) => a - b).join(','); };
-    add('sevenths', 'With a 7th', pairs.filter(([seventh, plain]) => heard(seventh) !== heard(plain)).map(([seventh]) => seventh));
+    // Leave one out when the loop already plays that chord with the other kind of 7th (a blues' 1⁷ rather than 1maj7).
+    const sev = (c) => chordTones(keyName, c).find((t) => t.label === '7' || t.label === '♭7')?.label;
+    const loop7 = loop.map((c) => [triadToken(keyName, c), sev(c)]).filter(([, s]) => s);
+    const clash = (t) => { const c = parseChord(t), tt = triadToken(keyName, c), s = sev(c); return loop7.some(([a, b]) => a === tt && b !== s); };
+    add('sevenths', 'With a 7th', pairs.filter(([seventh, plain]) => heard(seventh) !== heard(plain) && !clash(seventh)).map(([seventh]) => seventh));
   }
   // When the loop steps outside the key's own scale, the scales on the same 1 that still hold all of it.
   const used = new Set();
