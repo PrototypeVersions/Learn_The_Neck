@@ -1010,7 +1010,7 @@ export function scaleWord(id) {
 }
 
 // ---------------------------------------------------------------- chords that go together
-// What to offer beside a loop, in groups: the key's own chords, their 7ths, chords from a scale on the same 1
+// What to offer beside a loop, in groups: the key's own chords, chords from a scale on the same 1
 // that holds everything in the loop (pick a ♭7 and 5m fits), chords songs often borrow, and whatever else the
 // loop already has. Each chord is listed once, in the first group it belongs to.
 const HOME_MODES = {
@@ -1048,7 +1048,6 @@ export function chordGroups(keyName, minor, loop, { dom = false } = {}) {
   const groups = [];
   const add = (id, label, list) => { const chords = take(list); if (chords.length) groups.push({ id, label, chords }); };
   add('key', 'In the key', minor ? ['1m', '♭3', '4m', '5m', '5', '♭6', '♭7'] : ['1', '2m', '3m', '4', '5', '6m']);
-  if (!dom) add('sevenths', 'With a 7th', minor ? ['1m7', '♭3maj7', '4m7', '5⁷', '♭6maj7', '♭7⁷'] : ['1maj7', '2m7', '3m7', '4maj7', '5⁷', '6m7']);
   // When the loop steps outside the key's own scale, the scales on the same 1 that still hold all of it.
   const used = new Set();
   for (const c of loop) for (const t of chordTones(keyName, c)) if (!['9', '♯9', '13'].includes(t.label)) used.add(mod(t.pc - tonic));
